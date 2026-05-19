@@ -1,174 +1,360 @@
-import { useMemo } from 'react'
-import { 
-  BarChart2, 
-  TrendingUp, 
-  ArrowUpRight, 
-  ArrowDownRight, 
-  ShoppingBag, 
-  Users, 
-  DollarSign, 
-  Calendar,
-  Download,
-  PieChart as PieChartIcon
+import { useState } from 'react'
+import {
+  TrendingUp, ArrowUpRight, ArrowDownRight,
+  ShoppingBag, Users, DollarSign, Download,
+  BarChart2, CreditCard,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 
+// ─── Mock datasets per period ─────────────────────────────────────────────────
+const DATA = {
+  today: {
+    kpis: { sales: 18450, orders: 142, customers: 4, avgOrder: 129.93 },
+    trend: [
+      { label: '8am',  value: 1200 }, { label: '9am',  value: 2800 },
+      { label: '10am', value: 3500 }, { label: '11am', value: 4100 },
+      { label: '12pm', value: 5200 }, { label: '1pm',  value: 4800 },
+      { label: '2pm',  value: 3900 }, { label: '3pm',  value: 2100 },
+    ],
+    payments: { cash: 55, card: 20, gcash: 15, maya: 10 },
+    topProducts: [
+      { name: 'Fresh Milk 1L',       units: 38, revenue: 5890 },
+      { name: 'Arabica Coffee 500g', units: 22, revenue: 18700 },
+      { name: 'Cooking Oil 2L',      units: 18, revenue: 8100 },
+      { name: 'Premium Rice 5kg',    units: 15, revenue: 4800 },
+      { name: 'Canned Tuna 180g',    units: 50, revenue: 2250 },
+    ],
+  },
+  week: {
+    kpis: { sales: 125400, orders: 980, customers: 48, avgOrder: 127.96 },
+    trend: [
+      { label: 'Mon', value: 12000 }, { label: 'Tue', value: 15000 },
+      { label: 'Wed', value: 18000 }, { label: 'Thu', value: 14000 },
+      { label: 'Fri', value: 22000 }, { label: 'Sat', value: 28000 },
+      { label: 'Sun', value: 16400 },
+    ],
+    payments: { cash: 48, card: 22, gcash: 18, maya: 12 },
+    topProducts: [
+      { name: 'Fresh Milk 1L',       units: 210, revenue: 32550 },
+      { name: 'Arabica Coffee 500g', units: 145, revenue: 123250 },
+      { name: 'Cooking Oil 2L',      units: 98,  revenue: 44100 },
+      { name: 'Premium Rice 5kg',    units: 87,  revenue: 27840 },
+      { name: 'Canned Tuna 180g',    units: 320, revenue: 14400 },
+    ],
+  },
+  month: {
+    kpis: { sales: 520800, orders: 4120, customers: 186, avgOrder: 126.41 },
+    trend: [
+      { label: 'W1', value: 118000 }, { label: 'W2', value: 132000 },
+      { label: 'W3', value: 145000 }, { label: 'W4', value: 125800 },
+    ],
+    payments: { cash: 45, card: 25, gcash: 20, maya: 10 },
+    topProducts: [
+      { name: 'Fresh Milk 1L',       units: 890,  revenue: 137950 },
+      { name: 'Arabica Coffee 500g', units: 612,  revenue: 520200 },
+      { name: 'Cooking Oil 2L',      units: 410,  revenue: 184500 },
+      { name: 'Premium Rice 5kg',    units: 380,  revenue: 121600 },
+      { name: 'Canned Tuna 180g',    units: 1240, revenue: 55800  },
+    ],
+  },
+}
+
+type Period = 'today' | 'week' | 'month'
+
+const PERIOD_LABELS: Record<Period, string> = {
+  today: 'Today',
+  week:  'This Week',
+  month: 'This Month',
+}
+
+const PAYMENT_COLORS: Record<string, string> = {
+  cash:  '#22c55e',
+  card:  '#3b82f6',
+  gcash: '#60a5fa',
+  maya:  '#10b981',
+}
+
 export default function ReportsPage() {
+  const [period, setPeriod] = useState<Period>('week')
+  const d = DATA[period]
+
+  const prevKpis = { sales: d.kpis.sales * 0.88, orders: d.kpis.orders * 0.95, customers: d.kpis.customers * 1.025, avgOrder: d.kpis.avgOrder * 0.982 }
+  const pct = (curr: number, prev: number) => {
+    const p = ((curr - prev) / prev) * 100
+    return { val: Math.abs(p).toFixed(1) + '%', up: p >= 0 }
+  }
+
   const kpis = [
-    { label: 'Gross Sales', value: 125400.50, change: '+12.5%', isPositive: true, icon: DollarSign, color: 'text-blue-600', bg: 'bg-blue-50' },
-    { label: 'Total Orders', value: 1240, change: '+5.2%', isPositive: true, icon: ShoppingBag, color: 'text-orange-600', bg: 'bg-orange-50' },
-    { label: 'New Customers', value: 48, change: '-2.4%', isPositive: false, icon: Users, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-    { label: 'Avg Order Value', value: 101.12, change: '+1.8%', isPositive: true, icon: TrendingUp, color: 'text-purple-600', bg: 'bg-purple-50' },
+    { label: 'Gross Sales',    value: formatCurrency(d.kpis.sales),   raw: d.kpis.sales,    prev: prevKpis.sales,    icon: DollarSign, iconBg: 'bg-blue-50',   iconColor: 'text-blue-600'   },
+    { label: 'Total Orders',   value: String(d.kpis.orders),          raw: d.kpis.orders,   prev: prevKpis.orders,   icon: ShoppingBag,iconBg: 'bg-orange-50', iconColor: 'text-orange-600' },
+    { label: 'New Customers',  value: String(d.kpis.customers),       raw: d.kpis.customers,prev: prevKpis.customers,icon: Users,      iconBg: 'bg-green-50',  iconColor: 'text-green-600'  },
+    { label: 'Avg Order Value',value: formatCurrency(d.kpis.avgOrder),raw: d.kpis.avgOrder, prev: prevKpis.avgOrder, icon: TrendingUp, iconBg: 'bg-purple-50', iconColor: 'text-purple-600' },
   ]
-
-  const topProducts = [
-    { name: 'Fresh Milk 1L', sales: 450, growth: '+15%' },
-    { name: 'Organic Eggs (12pcs)', sales: 320, growth: '+8%' },
-    { name: 'Arabica Coffee 500g', sales: 210, growth: '+12%' },
-    { name: 'Premium Rice 5kg', sales: 180, growth: '-3%' },
-  ]
-
-  const salesTrend = useMemo(() => {
-    return [
-      { day: 'Mon', amount: 12000 },
-      { day: 'Tue', amount: 15000 },
-      { day: 'Wed', amount: 18000 },
-      { day: 'Thu', amount: 14000 },
-      { day: 'Fri', amount: 22000 },
-      { day: 'Sat', amount: 28000 },
-      { day: 'Sun', amount: 25000 },
-    ]
-  }, [])
-
-  const maxAmount = Math.max(...salesTrend.map(s => s.amount))
 
   return (
-    <div className="p-4 lg:p-8 space-y-8 bg-[var(--sf-bg)] min-h-full pb-20">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center">
+    <div className="space-y-5">
+
+      {/* ── Header ──────────────────────────────────────────────────────── */}
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-black text-[var(--sf-blue)] tracking-tight">Business Analytics</h1>
-          <p className="text-sm text-gray-500 font-medium">Insights and performance tracking</p>
+          <h1 className="text-xl font-bold text-[var(--sf-text)]">Reports & Analytics</h1>
+          <p className="text-xs text-gray-400 mt-0.5">Business performance overview</p>
         </div>
-        <div className="flex gap-2 w-full lg:w-auto">
-          <button className="flex items-center gap-2 px-4 py-2.5 bg-white rounded-xl text-sm font-bold text-gray-600 shadow-sm hover:bg-gray-50 transition-all border border-gray-100">
-            <Calendar size={18} />
-            May 1 - May 19, 2026
-          </button>
-          <button className="flex items-center gap-2 px-4 py-2.5 bg-[var(--sf-blue)] rounded-xl text-sm font-bold text-white shadow-lg shadow-blue-900/10 hover:bg-[#1a1e4a] transition-all">
-            <Download size={18} />
-            Export Data
+        <div className="flex items-center gap-2">
+          {/* Period selector */}
+          <div className="flex bg-white border border-gray-200 rounded-xl p-1 gap-1">
+            {(Object.keys(PERIOD_LABELS) as Period[]).map(p => (
+              <button
+                key={p}
+                onClick={() => setPeriod(p)}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                  period === p ? 'bg-[var(--sf-blue)] text-white' : 'text-gray-500 hover:text-[var(--sf-text)]'
+                )}
+              >
+                {PERIOD_LABELS[p]}
+              </button>
+            ))}
+          </div>
+          <button className="flex items-center gap-2 px-4 py-2 bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white rounded-xl text-xs font-semibold transition-colors">
+            <Download size={14} />
+            Export
           </button>
         </div>
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-        {kpis.map((kpi, i) => (
-          <div key={i} className="bg-white p-6 rounded-[2rem] shadow-sm border border-gray-100 flex flex-col justify-between group hover:shadow-md transition-all">
-            <div className="flex justify-between items-start mb-4">
-              <div className={cn("p-3 rounded-2xl transition-transform group-hover:scale-110", kpi.bg, kpi.color)}>
-                <kpi.icon size={24} />
+      {/* ── KPI cards ───────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {kpis.map(k => {
+          const change = pct(k.raw, k.prev)
+          return (
+            <div key={k.label} className="bg-white rounded-xl px-4 py-4 border border-gray-100 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center', k.iconBg)}>
+                  <k.icon size={18} className={k.iconColor} />
+                </div>
+                <span className={cn(
+                  'flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full',
+                  change.up ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
+                )}>
+                  {change.up ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}
+                  {change.val}
+                </span>
               </div>
-              <div className={cn(
-                "flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider",
-                kpi.isPositive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-              )}>
-                {kpi.isPositive ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
-                {kpi.change}
+              <div>
+                <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">{k.label}</p>
+                <p className="text-xl font-black text-[var(--sf-text)] leading-tight mt-0.5">{k.value}</p>
               </div>
             </div>
-            <div>
-              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">{kpi.label}</p>
-              <p className="text-2xl font-black text-[var(--sf-blue)]">
-                {typeof kpi.value === 'number' && kpi.label.includes('Sales') ? formatCurrency(kpi.value) : 
-                 typeof kpi.value === 'number' && kpi.label.includes('Avg') ? formatCurrency(kpi.value) : 
-                 kpi.value}
-              </p>
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
 
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Sales Trend Chart (Visual Simulation) */}
-        <div className="xl:col-span-2 bg-white p-8 rounded-[2.5rem] shadow-sm border border-gray-100 space-y-8">
-          <div className="flex justify-between items-center">
-            <h3 className="text-lg font-black text-[var(--sf-blue)] flex items-center gap-2">
-              <BarChart2 size={20} className="text-[var(--sf-orange)]" />
-              Weekly Sales Trend
-            </h3>
-            <select className="bg-gray-50 border-none rounded-xl text-xs font-bold px-4 py-2 outline-none">
-              <option>This Week</option>
-              <option>Last Week</option>
-            </select>
+      {/* ── Charts row ──────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+
+        {/* Line chart */}
+        <div className="xl:col-span-2 bg-white rounded-xl border border-gray-100 p-5">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-2">
+              <BarChart2 size={16} className="text-[var(--sf-orange)]" />
+              <h3 className="font-bold text-sm text-[var(--sf-text)]">Sales Trend</h3>
+            </div>
+            <span className="text-xs text-gray-400">{PERIOD_LABELS[period]}</span>
           </div>
-          <div className="h-64 flex items-end justify-between gap-4 px-2">
-            {salesTrend.map((s, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center gap-4 group">
-                <div className="w-full relative">
-                  <div 
-                    className="w-full bg-gray-50 rounded-t-xl transition-all duration-1000 group-hover:bg-orange-50"
-                    style={{ height: '100%' }}
-                  />
-                  <div 
-                    className="w-full bg-[var(--sf-blue)] rounded-t-xl absolute bottom-0 transition-all duration-1000 group-hover:bg-[var(--sf-orange)]"
-                    style={{ height: `${(s.amount / maxAmount) * 100}%` }}
-                  >
-                    <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-[var(--sf-blue)] text-white text-[10px] font-black px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                      {formatCurrency(s.amount)}
+          <LineChart data={d.trend} />
+        </div>
+
+        {/* Donut chart */}
+        <div className="bg-white rounded-xl border border-gray-100 p-5">
+          <div className="flex items-center gap-2 mb-5">
+            <CreditCard size={16} className="text-[var(--sf-orange)]" />
+            <h3 className="font-bold text-sm text-[var(--sf-text)]">Payment Methods</h3>
+          </div>
+          <DonutChart data={d.payments} />
+        </div>
+      </div>
+
+      {/* ── Bottom row ──────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+
+        {/* Top products */}
+        <div className="bg-white rounded-xl border border-gray-100 p-5">
+          <h3 className="font-bold text-sm text-[var(--sf-text)] mb-4">Top Selling Products</h3>
+          <div className="space-y-3">
+            {d.topProducts.map((p, i) => {
+              const maxUnits = d.topProducts[0].units
+              return (
+                <div key={i} className="flex items-center gap-3">
+                  <span className="w-5 text-xs font-bold text-gray-400 shrink-0">{i + 1}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex justify-between items-center mb-1">
+                      <p className="text-xs font-semibold text-[var(--sf-text)] truncate">{p.name}</p>
+                      <span className="text-xs text-gray-400 shrink-0 ml-2">{p.units} units</span>
+                    </div>
+                    <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-700"
+                        style={{
+                          width: `${(p.units / maxUnits) * 100}%`,
+                          background: i === 0 ? 'var(--sf-orange)' : i === 1 ? 'var(--sf-blue)' : '#94a3b8',
+                        }}
+                      />
                     </div>
                   </div>
+                  <span className="text-xs font-bold text-[var(--sf-text)] shrink-0 w-20 text-right">{formatCurrency(p.revenue)}</span>
                 </div>
-                <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">{s.day}</span>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
 
-        {/* Top Products */}
-        <div className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-gray-100 space-y-6">
-          <h3 className="text-lg font-black text-[var(--sf-blue)] flex items-center gap-2">
-            <PieChartIcon size={20} className="text-[var(--sf-orange)]" />
-            Top Selling Products
-          </h3>
-          <div className="space-y-4">
-            {topProducts.map((p, i) => (
-              <div key={i} className="flex items-center gap-4 p-4 hover:bg-gray-50 rounded-3xl transition-all group cursor-pointer">
-                <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center font-black text-[var(--sf-blue)] group-hover:bg-[var(--sf-orange)] group-hover:text-white transition-all">
-                  {i + 1}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-[var(--sf-blue)] truncate">{p.name}</p>
-                  <p className="text-[10px] text-gray-400 font-black uppercase">{p.sales} Units Sold</p>
-                </div>
-                <div className="text-right">
-                  <span className="text-xs font-black text-green-600">{p.growth}</span>
-                </div>
+        {/* Sales summary table */}
+        <div className="bg-white rounded-xl border border-gray-100 p-5">
+          <h3 className="font-bold text-sm text-[var(--sf-text)] mb-4">Period Summary</h3>
+          <div className="space-y-2">
+            {[
+              { label: 'Gross Sales',     value: formatCurrency(d.kpis.sales)                    },
+              { label: 'VAT Collected',   value: formatCurrency(d.kpis.sales * 0.12)             },
+              { label: 'Net Sales',       value: formatCurrency(d.kpis.sales * 0.88)             },
+              { label: 'Total Discounts', value: formatCurrency(d.kpis.sales * 0.02)             },
+              { label: 'Refunds',         value: formatCurrency(d.kpis.sales * 0.015)            },
+              { label: 'Net Revenue',     value: formatCurrency(d.kpis.sales * 0.88 * 0.985), bold: true },
+            ].map((row, i) => (
+              <div key={i} className={cn('flex justify-between items-center py-2', i < 5 && 'border-b border-gray-50')}>
+                <span className={cn('text-sm', row.bold ? 'font-bold text-[var(--sf-text)]' : 'text-gray-500')}>{row.label}</span>
+                <span className={cn('text-sm', row.bold ? 'font-black text-[var(--sf-orange)]' : 'font-semibold text-[var(--sf-text)]')}>{row.value}</span>
               </div>
             ))}
           </div>
-          <button className="w-full py-4 rounded-2xl border-2 border-dashed border-gray-200 text-xs font-black text-gray-400 uppercase tracking-widest hover:bg-gray-50 hover:border-gray-300 transition-all">
-            View Full Inventory Report
-          </button>
         </div>
       </div>
 
-      {/* Footer Info */}
-      <div className="bg-[var(--sf-blue)] p-8 rounded-[3rem] text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl shadow-blue-900/20">
-        <div className="flex items-center gap-6">
-          <div className="w-16 h-16 bg-white/10 rounded-3xl flex items-center justify-center">
-            <TrendingUp size={32} className="text-[var(--sf-orange)]" />
+      {/* ── Projection banner ───────────────────────────────────────────── */}
+      <div className="bg-[var(--sf-blue)] rounded-xl px-6 py-5 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center shrink-0">
+            <TrendingUp size={20} className="text-[var(--sf-orange)]" />
           </div>
           <div>
-            <h4 className="text-xl font-black">Sales Projection</h4>
-            <p className="text-sm opacity-60 font-medium">Estimated sales for next week: <span className="text-[var(--sf-orange)] font-black">₱185,400.00</span></p>
+            <p className="text-white font-bold text-sm">Sales Projection</p>
+            <p className="text-white/60 text-xs mt-0.5">
+              Estimated next period: <span className="text-[var(--sf-orange)] font-bold">{formatCurrency(d.kpis.sales * 1.08)}</span>
+            </p>
           </div>
         </div>
-        <button className="px-8 py-4 bg-white text-[var(--sf-blue)] font-black rounded-2xl hover:scale-105 transition-transform">
-          Download PDF Summary
+        <button className="px-4 py-2 bg-white text-[var(--sf-blue)] font-bold rounded-xl text-xs hover:bg-gray-100 transition-colors shrink-0">
+          Download PDF
         </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── SVG Line Chart ───────────────────────────────────────────────────────────
+function LineChart({ data }: { data: { label: string; value: number }[] }) {
+  const W = 600, H = 180, PAD = { top: 20, right: 16, bottom: 32, left: 52 }
+  const innerW = W - PAD.left - PAD.right
+  const innerH = H - PAD.top - PAD.bottom
+
+  const max = Math.max(...data.map(d => d.value))
+  const min = 0
+
+  const xScale = (i: number) => PAD.left + (i / (data.length - 1)) * innerW
+  const yScale = (v: number) => PAD.top + innerH - ((v - min) / (max - min)) * innerH
+
+  const points = data.map((d, i) => ({ x: xScale(i), y: yScale(d.value), ...d }))
+  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+  const areaPath = `${linePath} L ${points[points.length - 1].x} ${PAD.top + innerH} L ${points[0].x} ${PAD.top + innerH} Z`
+
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map(t => ({ v: min + t * (max - min), y: yScale(min + t * (max - min)) }))
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 180 }}>
+      <defs>
+        <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%"   stopColor="var(--sf-orange)" stopOpacity="0.15" />
+          <stop offset="100%" stopColor="var(--sf-orange)" stopOpacity="0"    />
+        </linearGradient>
+      </defs>
+
+      {/* Y grid lines */}
+      {yTicks.map((t, i) => (
+        <g key={i}>
+          <line x1={PAD.left} y1={t.y} x2={W - PAD.right} y2={t.y} stroke="#f1f5f9" strokeWidth="1" />
+          <text x={PAD.left - 6} y={t.y + 4} textAnchor="end" fontSize="10" fill="#94a3b8" fontFamily="Poppins, sans-serif">
+            {t.v >= 1000 ? `₱${(t.v / 1000).toFixed(0)}k` : `₱${t.v}`}
+          </text>
+        </g>
+      ))}
+
+      {/* Area fill */}
+      <path d={areaPath} fill="url(#areaGrad)" />
+
+      {/* Line */}
+      <path d={linePath} fill="none" stroke="var(--sf-orange)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+
+      {/* Points + labels */}
+      {points.map((p, i) => (
+        <g key={i}>
+          <circle cx={p.x} cy={p.y} r="4" fill="white" stroke="var(--sf-orange)" strokeWidth="2" />
+          <text x={p.x} y={H - 6} textAnchor="middle" fontSize="10" fill="#94a3b8" fontFamily="Poppins, sans-serif">
+            {p.label}
+          </text>
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+// ─── SVG Donut Chart ──────────────────────────────────────────────────────────
+function DonutChart({ data }: { data: Record<string, number> }) {
+  const total  = Object.values(data).reduce((s, v) => s + v, 0)
+  const cx = 80, cy = 80, r = 60, stroke = 28
+  const circumference = 2 * Math.PI * r
+
+  let offset = 0
+  const slices = Object.entries(data).map(([key, pct]) => {
+    const dash  = (pct / 100) * circumference
+    const gap   = circumference - dash
+    const slice = { key, pct, dash, gap, offset, color: PAYMENT_COLORS[key] ?? '#94a3b8' }
+    offset += dash
+    return slice
+  })
+
+  return (
+    <div className="flex flex-col items-center gap-4">
+      <svg viewBox="0 0 160 160" className="w-40 h-40">
+        {slices.map(s => (
+          <circle
+            key={s.key}
+            cx={cx} cy={cy} r={r}
+            fill="none"
+            stroke={s.color}
+            strokeWidth={stroke}
+            strokeDasharray={`${s.dash} ${s.gap}`}
+            strokeDashoffset={-s.offset + circumference / 4}
+            style={{ transition: 'stroke-dasharray 0.6s ease' }}
+          />
+        ))}
+        <text x={cx} y={cy - 6} textAnchor="middle" fontSize="18" fontWeight="800" fill="var(--sf-text)" fontFamily="Poppins, sans-serif">
+          {total}%
+        </text>
+        <text x={cx} y={cy + 12} textAnchor="middle" fontSize="9" fill="#94a3b8" fontFamily="Poppins, sans-serif">
+          TOTAL
+        </text>
+      </svg>
+
+      <div className="w-full space-y-2">
+        {slices.map(s => (
+          <div key={s.key} className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: s.color }} />
+              <span className="text-xs font-semibold text-gray-600 capitalize">{s.key}</span>
+            </div>
+            <span className="text-xs font-bold text-[var(--sf-text)]">{s.pct}%</span>
+          </div>
+        ))}
       </div>
     </div>
   )

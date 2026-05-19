@@ -4,6 +4,7 @@ export interface Product {
   price: number
   category: string
   stock: number
+  sku?: string
   image?: string
 }
 
@@ -31,6 +32,7 @@ export interface Customer {
   phone?: string
   totalOrders: number
   totalSpent: number
+  joinedAt?: string
 }
 
 export interface User {
