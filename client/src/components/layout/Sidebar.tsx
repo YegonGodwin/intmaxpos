@@ -21,11 +21,18 @@ export default function Sidebar() {
   return (
     <aside className="w-20 lg:w-56 bg-[var(--sf-blue)] min-h-screen flex flex-col shrink-0">
       {/* Logo */}
-      <div className="h-16 flex items-center justify-center lg:justify-start px-4 border-b border-white/10">
-        <span className="text-[var(--sf-orange)] font-semibold text-lg hidden lg:block">
-          IntMax POS
-        </span>
-        <span className="text-[var(--sf-orange)] font-bold text-xl lg:hidden">I</span>
+      <div className="h-20 flex items-center justify-center lg:justify-start px-4 border-b border-white/5">
+        <div className="flex items-center gap-3 group cursor-pointer">
+          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-lg shadow-blue-900/20 transition-transform group-hover:scale-105">
+            <img src="/logo.png" alt="IntMax Logo" className="w-full h-full object-contain" />
+          </div>
+          <div className="hidden lg:block">
+            <h1 className="text-white font-black text-lg leading-tight tracking-tighter">
+              IntMax <span className="text-[var(--sf-orange)]">POS</span>
+            </h1>
+            <p className="text-[10px] text-white/40 font-bold uppercase tracking-widest">Enterprise</p>
+          </div>
+        </div>
       </div>
 
       {/* Nav */}
