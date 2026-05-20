@@ -3,169 +3,212 @@ import { useNavigate } from 'react-router-dom'
 import {
   Lock, Mail, Eye, EyeOff, ArrowRight,
   ShieldCheck, Store, UserCircle,
-  type LucideIcon
+  type LucideIcon,
 } from 'lucide-react'
 import { useAuthStore, ROLE_HOME, type UserRole } from '@/store/authStore'
+import { cn } from '@/lib/utils'
 
 type Role = UserRole
 
+const ROLES: { id: Role; label: string; desc: string; icon: LucideIcon }[] = [
+  { id: 'admin',   label: 'Administrator', desc: 'Full system access',    icon: ShieldCheck },
+  { id: 'manager', label: 'Store Manager', desc: 'Branch operations',     icon: Store       },
+  { id: 'cashier', label: 'Sales Attendant',desc: 'POS & transactions',   icon: UserCircle  },
+]
+
+// Brand panel feature highlights
+const FEATURES = [
+  'Real-time inventory tracking',
+  'Multi-branch stock management',
+  'Role-based access control',
+  'Sales analytics & reporting',
+]
+
 export default function LoginPage() {
-  const [email, setEmail]           = useState('')
-  const [password, setPassword]     = useState('')
-  const [role, setRole]             = useState<Role>('cashier')
+  const [email, setEmail]               = useState('')
+  const [password, setPassword]         = useState('')
+  const [role, setRole]                 = useState<Role>('cashier')
   const [showPassword, setShowPassword] = useState(false)
-  const [isLoading, setIsLoading]   = useState(false)
+  const [isLoading, setIsLoading]       = useState(false)
   const navigate  = useNavigate()
   const { login } = useAuthStore()
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-
-    // Simulate API call — replace with real auth when backend is ready
     setTimeout(() => {
-      login({
-        id:    String(Date.now()),
-        name:  email.split('@')[0] || role,
-        email,
-        role,
-      })
+      login({ id: String(Date.now()), name: email.split('@')[0] || role, email, role })
       setIsLoading(false)
       navigate(ROLE_HOME[role], { replace: true })
     }, 1000)
   }
 
-  const roles: { id: Role; label: string; icon: LucideIcon }[] = [
-    { id: 'admin', label: 'Admin', icon: ShieldCheck },
-    { id: 'manager', label: 'Manager', icon: Store },
-    { id: 'cashier', label: 'Cashier', icon: UserCircle },
-  ]
-
   return (
-    <div className="min-h-screen bg-[var(--sf-bg)] flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        {/* Logo and Branding */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-24 h-24 rounded-2xl shadow-sm mb-4 overflow-hidden bg-[var(--sf-blue)]">
-            <img
-              src="/poslogo.png"
-              alt="IntMax Logo"
-              className="w-full h-full object-contain p-1"
-              onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
-            />
-          </div>
-          <h1 className="text-3xl font-bold text-[var(--sf-blue)] tracking-tight">IntMax POS</h1>
-          <p className="text-gray-500 mt-2">Manage your business with ease</p>
+    <div className="min-h-screen flex">
+
+      {/* ── Left: Brand panel ─────────────────────────────────────────── */}
+      <div className="hidden lg:flex lg:w-[45%] bg-[var(--sf-blue)] flex-col justify-between p-12 relative overflow-hidden">
+
+        {/* Background decoration */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-white/5" />
+          <div className="absolute -bottom-20 -left-20 w-80 h-80 rounded-full bg-[var(--sf-orange)]/10" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-white/[0.02]" />
         </div>
 
-        {/* Login Card */}
-        <div className="bg-white rounded-3xl shadow-xl shadow-blue-900/5 overflow-hidden border border-gray-100">
-          <div className="p-8">
-            <h2 className="text-xl font-semibold text-gray-800 mb-6">Sign In</h2>
-            
-            <form onSubmit={handleLogin} className="space-y-5">
-              {/* Role Selection */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-700 ml-1">Access Level</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {roles.map((r) => {
-                    const Icon = r.icon
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => setRole(r.id)}
-                        className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all duration-200
-                          ${role === r.id 
-                            ? 'border-[var(--sf-orange)] bg-orange-50 text-[var(--sf-orange)]' 
-                            : 'border-gray-100 bg-gray-50 text-gray-400 hover:border-gray-200 hover:bg-gray-100'
-                          }`}
-                      >
-                        <Icon size={20} className="mb-1" />
-                        <span className="text-[10px] font-bold uppercase tracking-wider">{r.label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+        {/* Logo */}
+        <div className="relative">
+          <img
+            src="/poslogo.png"
+            alt="IntMax POS"
+            className="h-14 w-auto object-contain"
+          />
+        </div>
 
-              {/* Email Field */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-700 ml-1">Email Address</label>
-                <div className="relative group">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--sf-orange)] transition-colors">
-                    <Mail size={18} />
-                  </div>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@company.com"
-                    className="block w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-100 rounded-xl focus:ring-2 focus:ring-orange-500/20 focus:border-[var(--sf-orange)] transition-all outline-none text-gray-800 placeholder:text-gray-400"
-                  />
-                </div>
-              </div>
-
-              {/* Password Field */}
-              <div className="space-y-2">
-                <div className="flex justify-between items-center ml-1">
-                  <label className="text-sm font-medium text-gray-700">Password</label>
-                  <button type="button" className="text-xs font-semibold text-[var(--sf-orange)] hover:underline">
-                    Forgot?
-                  </button>
-                </div>
-                <div className="relative group">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--sf-orange)] transition-colors">
-                    <Lock size={18} />
-                  </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="block w-full pl-11 pr-12 py-3 bg-gray-50 border border-gray-100 rounded-xl focus:ring-2 focus:ring-orange-500/20 focus:border-[var(--sf-orange)] transition-all outline-none text-gray-800 placeholder:text-gray-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Login Button */}
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white font-semibold py-3.5 rounded-xl transition-all shadow-lg shadow-blue-900/20 flex items-center justify-center gap-2 group disabled:opacity-70 disabled:cursor-not-allowed"
-              >
-                {isLoading ? (
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <>
-                    Sign In to Dashboard
-                    <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
-          
-          <div className="bg-gray-50 px-8 py-4 border-t border-gray-100 text-center">
-            <p className="text-xs text-gray-500">
-              By signing in, you agree to our <span className="underline cursor-pointer">Terms of Service</span> and <span className="underline cursor-pointer">Privacy Policy</span>.
+        {/* Center content */}
+        <div className="relative space-y-8">
+          <div>
+            <h1 className="text-4xl font-black text-white leading-tight">
+              Manage your<br />
+              business <span className="text-[var(--sf-orange)]">smarter.</span>
+            </h1>
+            <p className="text-white/50 mt-4 text-base leading-relaxed">
+              A complete point-of-sale and inventory management platform built for modern retail.
             </p>
           </div>
+
+          <ul className="space-y-3">
+            {FEATURES.map(f => (
+              <li key={f} className="flex items-center gap-3 text-white/70 text-sm">
+                <div className="w-5 h-5 rounded-full bg-[var(--sf-orange)]/20 flex items-center justify-center shrink-0">
+                  <div className="w-2 h-2 rounded-full bg-[var(--sf-orange)]" />
+                </div>
+                {f}
+              </li>
+            ))}
+          </ul>
         </div>
 
-        {/* Support Footer */}
-        <div className="mt-8 text-center">
-          <p className="text-sm text-gray-500">
-            Need help? <span className="text-[var(--sf-orange)] font-semibold cursor-pointer hover:underline">Contact Support</span>
+        {/* Footer */}
+        <div className="relative">
+          <p className="text-white/25 text-xs">© {new Date().getFullYear()} IntMax POS. All rights reserved.</p>
+        </div>
+      </div>
+
+      {/* ── Right: Form panel ──────────────────────────────────────────── */}
+      <div className="flex-1 flex flex-col items-center justify-center bg-[var(--sf-bg)] px-6 py-12">
+
+        {/* Mobile logo */}
+        <div className="lg:hidden mb-8">
+          <img src="/poslogo.png" alt="IntMax POS" className="h-12 w-auto object-contain mx-auto" />
+        </div>
+
+        <div className="w-full max-w-sm">
+
+          {/* Heading */}
+          <div className="mb-8">
+            <h2 className="text-2xl font-black text-[var(--sf-text)]">Welcome back</h2>
+            <p className="text-gray-400 text-sm mt-1">Sign in to your account to continue</p>
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-5">
+
+            {/* Role selector */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Access Level</label>
+              <div className="grid grid-cols-3 gap-2">
+                {ROLES.map(r => {
+                  const Icon = r.icon
+                  const active = role === r.id
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setRole(r.id)}
+                      className={cn(
+                        'flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border-2 transition-all text-center',
+                        active
+                          ? 'border-[var(--sf-orange)] bg-orange-50'
+                          : 'border-gray-200 bg-white hover:border-gray-300'
+                      )}
+                    >
+                      <Icon size={18} className={active ? 'text-[var(--sf-orange)]' : 'text-gray-400'} />
+                      <span className={cn('text-[10px] font-bold leading-tight', active ? 'text-[var(--sf-orange)]' : 'text-gray-400')}>
+                        {r.label}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Email */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Email Address</label>
+              <div className="relative">
+                <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none text-sm text-[var(--sf-text)] placeholder:text-gray-300 transition"
+                />
+              </div>
+            </div>
+
+            {/* Password */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</label>
+                <button type="button" className="text-xs font-semibold text-[var(--sf-orange)] hover:underline">
+                  Forgot password?
+                </button>
+              </div>
+              <div className="relative">
+                <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-10 pr-11 py-3 bg-white border border-gray-200 rounded-xl focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none text-sm text-[var(--sf-text)] placeholder:text-gray-300 transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(v => !v)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </div>
+
+            {/* Submit */}
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full bg-[var(--sf-orange)] hover:bg-[#d95316] active:scale-[0.98] text-white font-bold py-3.5 rounded-xl transition-all shadow-lg shadow-orange-200 flex items-center justify-center gap-2 group disabled:opacity-60 disabled:cursor-not-allowed mt-2"
+            >
+              {isLoading ? (
+                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <>
+                  Sign In
+                  <ArrowRight size={17} className="group-hover:translate-x-1 transition-transform" />
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Footer */}
+          <p className="text-center text-xs text-gray-400 mt-8">
+            Need help?{' '}
+            <span className="text-[var(--sf-orange)] font-semibold cursor-pointer hover:underline">
+              Contact Support
+            </span>
           </p>
         </div>
       </div>
