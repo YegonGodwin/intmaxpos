@@ -341,7 +341,7 @@ export default function ProductsPage() {
               </Field>
 
               <div className="grid grid-cols-2 gap-4">
-                <Field label="Price (₱)" error={errors.price}>
+                <Field label="Price (Ksh)" error={errors.price}>
                   <input
                     type="number"
                     min="0"

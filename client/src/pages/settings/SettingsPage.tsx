@@ -138,17 +138,17 @@ function BusinessSection() {
             <input type="text" defaultValue="IntMax Supermarket - Branch 01" className={inputCls} />
           </Field>
           <Field label="Contact Number">
-            <input type="text" defaultValue="+63 912 345 6789" className={inputCls} />
+            <input type="text" defaultValue="+254 712 345 678" className={inputCls} />
           </Field>
           <Field label="Email Address">
-            <input type="email" defaultValue="branch01@intmax.com" className={inputCls} />
+            <input type="email" defaultValue="branch01@intmax.co.ke" className={inputCls} />
           </Field>
-          <Field label="Tax Identification (TIN)">
-            <input type="text" defaultValue="000-123-456-789" className={inputCls} />
+          <Field label="Tax Identification (PIN)">
+            <input type="text" defaultValue="A001234567Z" className={inputCls} />
           </Field>
           <div className="md:col-span-2">
             <Field label="Store Address">
-              <textarea defaultValue="123 Business Avenue, Suite 100, Metro Manila, Philippines" rows={2} className={cn(inputCls, 'resize-none')} />
+              <textarea defaultValue="Kenyatta Avenue, CBD, Nairobi, Kenya" rows={2} className={cn(inputCls, 'resize-none')} />
             </Field>
           </div>
         </div>
@@ -163,14 +163,14 @@ function BusinessSection() {
             <input type="text" defaultValue="IntMax Supermarket" className={inputCls} />
           </Field>
           <Field label="Receipt Footer">
-            <input type="text" defaultValue="Thank you for shopping with us!" className={inputCls} />
+            <input type="text" defaultValue="Asante kwa ununuzi wako!" className={inputCls} />
           </Field>
           <Field label="VAT Rate (%)">
-            <input type="number" defaultValue="12" className={inputCls} />
+            <input type="number" defaultValue="16" className={inputCls} />
           </Field>
           <Field label="Currency">
-            <select defaultValue="PHP" className={inputCls}>
-              <option value="PHP">PHP — Philippine Peso</option>
+            <select defaultValue="KES" className={inputCls}>
+              <option value="KES">KES — Kenyan Shilling (Ksh)</option>
               <option value="USD">USD — US Dollar</option>
             </select>
           </Field>
@@ -388,7 +388,7 @@ function NotificationsSection() {
         <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Sales Alerts</p>
         <div className="space-y-3">
           <ToggleRow label="End-of-day sales summary"               defaultChecked={true}  />
-          <ToggleRow label="Alert on large transactions (> ₱5,000)" defaultChecked={true}  />
+          <ToggleRow label="Alert on large transactions (> Ksh 5,000)" defaultChecked={true}  />
           <ToggleRow label="Refund notifications"                   defaultChecked={true}  />
           <ToggleRow label="Weekly performance report email"        defaultChecked={false} />
         </div>

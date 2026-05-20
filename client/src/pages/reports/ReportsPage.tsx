@@ -283,7 +283,7 @@ function LineChart({ data }: { data: { label: string; value: number }[] }) {
         <g key={i}>
           <line x1={PAD.left} y1={t.y} x2={W - PAD.right} y2={t.y} stroke="#f1f5f9" strokeWidth="1" />
           <text x={PAD.left - 6} y={t.y + 4} textAnchor="end" fontSize="10" fill="#94a3b8" fontFamily="Poppins, sans-serif">
-            {t.v >= 1000 ? `₱${(t.v / 1000).toFixed(0)}k` : `₱${t.v}`}
+            {t.v >= 1000 ? `Ksh ${(t.v / 1000).toFixed(0)}k` : `Ksh ${t.v}`}
           </text>
         </g>
       ))}

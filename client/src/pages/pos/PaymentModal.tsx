@@ -114,7 +114,7 @@ export default function PaymentModal({ total, onClose, onComplete }: Props) {
                     onClick={() => setCashInput(String(val))}
                     className="py-2 text-xs font-semibold rounded-lg bg-gray-50 hover:bg-[var(--sf-orange)]/10 hover:text-[var(--sf-orange)] transition-colors border border-gray-100"
                   >
-                    ₱{val.toLocaleString()}
+                    Ksh {val.toLocaleString()}
                   </button>
                 ))}
               </div>
