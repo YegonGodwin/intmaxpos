@@ -1,36 +1,38 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { 
-  Lock, 
-  Mail, 
-  Eye, 
-  EyeOff, 
-  ArrowRight,
-  ShieldCheck,
-  Store,
-  UserCircle,
+import {
+  Lock, Mail, Eye, EyeOff, ArrowRight,
+  ShieldCheck, Store, UserCircle,
   type LucideIcon
 } from 'lucide-react'
+import { useAuthStore, ROLE_HOME, type UserRole } from '@/store/authStore'
 
-type Role = 'admin' | 'manager' | 'cashier'
+type Role = UserRole
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [role, setRole] = useState<Role>('cashier')
+  const [email, setEmail]           = useState('')
+  const [password, setPassword]     = useState('')
+  const [role, setRole]             = useState<Role>('cashier')
   const [showPassword, setShowPassword] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const navigate = useNavigate()
+  const [isLoading, setIsLoading]   = useState(false)
+  const navigate  = useNavigate()
+  const { login } = useAuthStore()
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-    
-    // Simulate API call
+
+    // Simulate API call — replace with real auth when backend is ready
     setTimeout(() => {
+      login({
+        id:    String(Date.now()),
+        name:  email.split('@')[0] || role,
+        email,
+        role,
+      })
       setIsLoading(false)
-      navigate('/pos')
-    }, 1500)
+      navigate(ROLE_HOME[role], { replace: true })
+    }, 1000)
   }
 
   const roles: { id: Role; label: string; icon: LucideIcon }[] = [

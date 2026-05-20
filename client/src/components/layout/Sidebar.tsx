@@ -1,29 +1,46 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  ShoppingCart,
-  Package,
-  ClipboardList,
-  Users,
-  BarChart2,
-  Settings,
+  ShoppingCart, Package, ClipboardList,
+  Users, BarChart2, Settings, LogOut,
 } from 'lucide-react'
+import { useAuthStore, canAccess } from '@/store/authStore'
+import { cn } from '@/lib/utils'
 
-const navItems = [
-  { to: '/pos', icon: ShoppingCart, label: 'POS' },
-  { to: '/orders', icon: ClipboardList, label: 'Orders' },
-  { to: '/products', icon: Package, label: 'Products' },
-  { to: '/customers', icon: Users, label: 'Customers' },
-  { to: '/reports', icon: BarChart2, label: 'Reports' },
-  { to: '/settings', icon: Settings, label: 'Settings' },
+const ALL_NAV = [
+  { to: '/pos',       icon: ShoppingCart, label: 'POS'       },
+  { to: '/orders',    icon: ClipboardList,label: 'Orders'    },
+  { to: '/products',  icon: Package,      label: 'Products'  },
+  { to: '/customers', icon: Users,        label: 'Customers' },
+  { to: '/reports',   icon: BarChart2,    label: 'Reports'   },
+  { to: '/settings',  icon: Settings,     label: 'Settings'  },
 ]
 
+const ROLE_LABEL: Record<string, string> = {
+  admin:   'Administrator',
+  manager: 'Store Manager',
+  cashier: 'Sales Attendant',
+}
+
 export default function Sidebar() {
+  const { user, logout } = useAuthStore()
+  const navigate = useNavigate()
+
+  const navItems = ALL_NAV.filter(item =>
+    user ? canAccess(user.role, item.to) : false
+  )
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
   return (
     <aside className="w-20 lg:w-56 bg-[var(--sf-blue)] min-h-screen flex flex-col shrink-0">
+
       {/* Logo */}
       <div className="h-20 flex items-center justify-center lg:justify-start px-4 border-b border-white/5">
-        <div className="flex items-center gap-3 group cursor-pointer">
-          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-lg shadow-blue-900/20 transition-transform group-hover:scale-105">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-lg shadow-blue-900/20 shrink-0">
             <img src="/logo.png" alt="IntMax Logo" className="w-full h-full object-contain" />
           </div>
           <div className="hidden lg:block">
@@ -42,11 +59,12 @@ export default function Sidebar() {
             key={to}
             to={to}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium
-              ${isActive
-                ? 'bg-[var(--sf-orange)] text-white'
-                : 'text-white/60 hover:text-white hover:bg-white/10'
-              }`
+              cn(
+                'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium',
+                isActive
+                  ? 'bg-[var(--sf-orange)] text-white'
+                  : 'text-white/60 hover:text-white hover:bg-white/10'
+              )
             }
           >
             <Icon size={20} className="shrink-0" />
@@ -54,6 +72,28 @@ export default function Sidebar() {
           </NavLink>
         ))}
       </nav>
+
+      {/* User info + logout */}
+      {user && (
+        <div className="px-3 pb-4 border-t border-white/5 pt-3">
+          <div className="flex items-center gap-3 px-2 py-2 mb-1">
+            <div className="w-8 h-8 rounded-lg bg-[var(--sf-orange)] flex items-center justify-center text-white font-bold text-sm shrink-0">
+              {user.name[0].toUpperCase()}
+            </div>
+            <div className="hidden lg:block min-w-0">
+              <p className="text-white text-xs font-semibold truncate">{user.name}</p>
+              <p className="text-white/40 text-[10px] font-medium">{ROLE_LABEL[user.role]}</p>
+            </div>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition-colors text-sm"
+          >
+            <LogOut size={18} className="shrink-0" />
+            <span className="hidden lg:block">Sign Out</span>
+          </button>
+        </div>
+      )}
     </aside>
   )
 }
