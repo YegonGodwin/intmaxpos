@@ -32,8 +32,8 @@ export const useAuthStore = create<AuthStore>()(
 
 // ─── Role permission map ──────────────────────────────────────────────────────
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
-  admin:   ['/pos', '/orders', '/products', '/customers', '/reports', '/settings'],
-  manager: ['/pos', '/orders', '/products', '/customers', '/reports'],
+  admin:   ['/pos', '/orders', '/inventory', '/stock-transfer', '/customers', '/suppliers', '/reports', '/settings'],
+  manager: ['/pos', '/orders', '/inventory', '/stock-transfer', '/customers', '/suppliers', '/reports'],
   cashier: ['/pos', '/orders'],
 }
 

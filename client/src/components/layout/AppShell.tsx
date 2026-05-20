@@ -3,7 +3,7 @@ import Sidebar from './Sidebar'
 import Header from './Header'
 
 // Pages that need full-bleed layout (no padding, no scroll)
-const FULL_BLEED = ['/pos', '/orders']
+const FULL_BLEED = ['/pos', '/orders', '/stock-transfer']
 
 export default function AppShell() {
   const { pathname } = useLocation()

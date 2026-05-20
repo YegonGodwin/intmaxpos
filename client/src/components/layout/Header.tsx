@@ -3,12 +3,14 @@ import { Bell } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 
 const PAGE_TITLES: Record<string, string> = {
-  '/pos':       'Point of Sale',
-  '/orders':    'Orders',
-  '/products':  'Products',
-  '/customers': 'Customers',
-  '/reports':   'Reports',
-  '/settings':  'Settings',
+  '/pos':            'Point of Sale',
+  '/orders':         'Orders',
+  '/inventory':      'Inventory',
+  '/stock-transfer': 'Stock Transfer',
+  '/customers':      'Customers',
+  '/suppliers':      'Suppliers',
+  '/reports':        'Reports',
+  '/settings':       'Settings',
 }
 
 const ROLE_BADGE: Record<string, { label: string; color: string }> = {

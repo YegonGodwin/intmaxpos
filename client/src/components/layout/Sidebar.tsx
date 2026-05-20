@@ -1,18 +1,41 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  ShoppingCart, Package, ClipboardList,
-  Users, BarChart2, Settings, LogOut,
+  ShoppingCart, ClipboardList, Package, ArrowLeftRight,
+  Users, Truck, BarChart2, Settings, LogOut,
 } from 'lucide-react'
 import { useAuthStore, canAccess } from '@/store/authStore'
 import { cn } from '@/lib/utils'
 
-const ALL_NAV = [
-  { to: '/pos',       icon: ShoppingCart, label: 'POS'       },
-  { to: '/orders',    icon: ClipboardList,label: 'Orders'    },
-  { to: '/products',  icon: Package,      label: 'Products'  },
-  { to: '/customers', icon: Users,        label: 'Customers' },
-  { to: '/reports',   icon: BarChart2,    label: 'Reports'   },
-  { to: '/settings',  icon: Settings,     label: 'Settings'  },
+// ─── Nav groups ───────────────────────────────────────────────────────────────
+const NAV_GROUPS = [
+  {
+    label: 'Sales',
+    items: [
+      { to: '/pos',    icon: ShoppingCart,  label: 'POS'    },
+      { to: '/orders', icon: ClipboardList, label: 'Orders' },
+    ],
+  },
+  {
+    label: 'Inventory',
+    items: [
+      { to: '/inventory',      icon: Package,         label: 'Inventory'      },
+      { to: '/stock-transfer', icon: ArrowLeftRight,  label: 'Stock Transfer' },
+    ],
+  },
+  {
+    label: 'People',
+    items: [
+      { to: '/customers', icon: Users, label: 'Customers' },
+      { to: '/suppliers', icon: Truck, label: 'Suppliers'  },
+    ],
+  },
+  {
+    label: 'Business',
+    items: [
+      { to: '/reports',  icon: BarChart2, label: 'Reports'  },
+      { to: '/settings', icon: Settings,  label: 'Settings' },
+    ],
+  },
 ]
 
 const ROLE_LABEL: Record<string, string> = {
@@ -24,10 +47,6 @@ const ROLE_LABEL: Record<string, string> = {
 export default function Sidebar() {
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
-
-  const navItems = ALL_NAV.filter(item =>
-    user ? canAccess(user.role, item.to) : false
-  )
 
   const handleLogout = () => {
     logout()
@@ -52,25 +71,42 @@ export default function Sidebar() {
         </div>
       </div>
 
-      {/* Nav */}
-      <nav className="flex-1 py-4 flex flex-col gap-1 px-2">
-        {navItems.map(({ to, icon: Icon, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium',
-                isActive
-                  ? 'bg-[var(--sf-orange)] text-white'
-                  : 'text-white/60 hover:text-white hover:bg-white/10'
-              )
-            }
-          >
-            <Icon size={20} className="shrink-0" />
-            <span className="hidden lg:block">{label}</span>
-          </NavLink>
-        ))}
+      {/* Nav groups */}
+      <nav className="flex-1 py-4 overflow-y-auto flex flex-col gap-4 px-2">
+        {NAV_GROUPS.map(group => {
+          const visibleItems = group.items.filter(item =>
+            user ? canAccess(user.role, item.to) : false
+          )
+          if (visibleItems.length === 0) return null
+
+          return (
+            <div key={group.label}>
+              {/* Group label — only visible on expanded sidebar */}
+              <p className="hidden lg:block text-[9px] font-black text-white/25 uppercase tracking-widest px-3 mb-1">
+                {group.label}
+              </p>
+              <div className="flex flex-col gap-0.5">
+                {visibleItems.map(({ to, icon: Icon, label }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium',
+                        isActive
+                          ? 'bg-[var(--sf-orange)] text-white'
+                          : 'text-white/60 hover:text-white hover:bg-white/10'
+                      )
+                    }
+                  >
+                    <Icon size={18} className="shrink-0" />
+                    <span className="hidden lg:block">{label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          )
+        })}
       </nav>
 
       {/* User info + logout */}
