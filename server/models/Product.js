@@ -38,6 +38,16 @@ const Product = sequelize.define('Product', {
   unit: {
     type: DataTypes.STRING,
     defaultValue: 'pcs'
+  },
+  description: {
+    type: DataTypes.TEXT
+  },
+  image: {
+    type: DataTypes.STRING
+  },
+  isActive: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: true
   }
 });
 

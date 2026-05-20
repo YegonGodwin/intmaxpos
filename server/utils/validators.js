@@ -17,26 +17,37 @@ const productSchemas = {
   create: Joi.object({
     name: Joi.string().required(),
     sku: Joi.string().required(),
+    barcode: Joi.string(),
     price: Joi.number().positive().required(),
     costPrice: Joi.number().positive(),
     stockQuantity: Joi.number().integer().min(0),
     minStockLevel: Joi.number().integer().min(0),
-    categoryId: Joi.string().uuid().required()
+    categoryId: Joi.string().uuid().required(),
+    unit: Joi.string(),
+    description: Joi.string().allow(''),
+    image: Joi.string().uri().allow('')
   }),
   update: Joi.object({
     name: Joi.string(),
     sku: Joi.string(),
+    barcode: Joi.string(),
     price: Joi.number().positive(),
     costPrice: Joi.number().positive(),
     stockQuantity: Joi.number().integer().min(0),
     minStockLevel: Joi.number().integer().min(0),
-    categoryId: Joi.string().uuid()
+    categoryId: Joi.string().uuid(),
+    unit: Joi.string(),
+    description: Joi.string().allow(''),
+    image: Joi.string().uri().allow('')
   })
 };
 
 const saleSchemas = {
   create: Joi.object({
     paymentMethod: Joi.string().valid('cash', 'card', 'm-pesa', 'other').required(),
+    customerId: Joi.string().uuid(),
+    amountTendered: Joi.number().positive(),
+    notes: Joi.string().allow(''),
     items: Joi.array().items(
       Joi.object({
         productId: Joi.string().uuid().required(),
@@ -46,8 +57,62 @@ const saleSchemas = {
   })
 };
 
+const customerSchemas = {
+  create: Joi.object({
+    name: Joi.string().required(),
+    email: Joi.string().email().allow('', null),
+    phone: Joi.string().allow('', null)
+  }),
+  update: Joi.object({
+    name: Joi.string(),
+    email: Joi.string().email().allow('', null),
+    phone: Joi.string().allow('', null)
+  })
+};
+
+const supplierSchemas = {
+  create: Joi.object({
+    name: Joi.string().required(),
+    contact: Joi.string().allow('', null),
+    email: Joi.string().email().allow('', null),
+    phone: Joi.string().allow('', null),
+    category: Joi.string().allow('', null)
+  }),
+  purchaseOrder: Joi.object({
+    supplierId: Joi.string().uuid().required(),
+    expectedAt: Joi.date(),
+    notes: Joi.string().allow('', null),
+    items: Joi.array().items(
+      Joi.object({
+        productName: Joi.string().required(),
+        sku: Joi.string().allow('', null),
+        quantity: Joi.number().integer().positive().required(),
+        unitCost: Joi.number().positive().required()
+      })
+    ).min(1).required()
+  })
+};
+
+const stockTransferSchemas = {
+  create: Joi.object({
+    fromBranch: Joi.string().required(),
+    toBranch: Joi.string().required(),
+    notes: Joi.string().allow('', null),
+    items: Joi.array().items(
+      Joi.object({
+        productName: Joi.string().required(),
+        sku: Joi.string().allow('', null),
+        quantity: Joi.number().integer().positive().required()
+      })
+    ).min(1).required()
+  })
+};
+
 module.exports = {
   authSchemas,
   productSchemas,
-  saleSchemas
+  saleSchemas,
+  customerSchemas,
+  supplierSchemas,
+  stockTransferSchemas
 };

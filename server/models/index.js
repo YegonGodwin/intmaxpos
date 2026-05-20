@@ -3,22 +3,52 @@ const Product = require('./Product');
 const Category = require('./Category');
 const Sale = require('./Sale');
 const SaleItem = require('./SaleItem');
+const Customer = require('./Customer');
+const Supplier = require('./Supplier');
+const PurchaseOrder = require('./PurchaseOrder');
+const PurchaseOrderItem = require('./PurchaseOrderItem');
+const StockTransfer = require('./StockTransfer');
+const StockTransferItem = require('./StockTransferItem');
 
 // Product <-> Category (Many-to-One)
 Category.hasMany(Product, { foreignKey: 'categoryId' });
 Product.belongsTo(Category, { foreignKey: 'categoryId' });
 
-// Sale <-> User (Many-to-One: Cashier)
+// Sale <-> User (cashier)
 User.hasMany(Sale, { foreignKey: 'userId' });
 Sale.belongsTo(User, { foreignKey: 'userId' });
 
-// Sale <-> SaleItem (One-to-Many)
+// Sale <-> Customer (optional)
+Customer.hasMany(Sale, { foreignKey: 'customerId' });
+Sale.belongsTo(Customer, { foreignKey: 'customerId', allowNull: true });
+
+// Sale <-> SaleItem
 Sale.hasMany(SaleItem, { foreignKey: 'saleId', onDelete: 'CASCADE' });
 SaleItem.belongsTo(Sale, { foreignKey: 'saleId' });
 
-// Product <-> SaleItem (One-to-Many)
+// Product <-> SaleItem
 Product.hasMany(SaleItem, { foreignKey: 'productId' });
 SaleItem.belongsTo(Product, { foreignKey: 'productId' });
+
+// Supplier <-> PurchaseOrder
+Supplier.hasMany(PurchaseOrder, { foreignKey: 'supplierId' });
+PurchaseOrder.belongsTo(Supplier, { foreignKey: 'supplierId' });
+
+// PurchaseOrder <-> PurchaseOrderItem
+PurchaseOrder.hasMany(PurchaseOrderItem, { foreignKey: 'purchaseOrderId', onDelete: 'CASCADE' });
+PurchaseOrderItem.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrderId' });
+
+// User <-> PurchaseOrder (created by)
+User.hasMany(PurchaseOrder, { foreignKey: 'userId' });
+PurchaseOrder.belongsTo(User, { foreignKey: 'userId' });
+
+// StockTransfer <-> StockTransferItem
+StockTransfer.hasMany(StockTransferItem, { foreignKey: 'stockTransferId', onDelete: 'CASCADE' });
+StockTransferItem.belongsTo(StockTransfer, { foreignKey: 'stockTransferId' });
+
+// User <-> StockTransfer (requested by)
+User.hasMany(StockTransfer, { foreignKey: 'requestedBy', as: 'RequestedTransfers' });
+StockTransfer.belongsTo(User, { foreignKey: 'requestedBy', as: 'Requester' });
 
 const sequelize = require('../config/database');
 
@@ -28,5 +58,11 @@ module.exports = {
   Category,
   Sale,
   SaleItem,
+  Customer,
+  Supplier,
+  PurchaseOrder,
+  PurchaseOrderItem,
+  StockTransfer,
+  StockTransferItem,
   sequelize
 };

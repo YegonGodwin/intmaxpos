@@ -1,27 +1,26 @@
-const { Sale, SaleItem, Product, User, sequelize } = require('../models');
+const { Sale, SaleItem, Product, User, Customer, sequelize } = require('../models');
+const { Op } = require('sequelize');
 
 // @desc    Process a new sale
 exports.createSale = async (req, res) => {
   const transaction = await sequelize.transaction();
   try {
-    const { items, paymentMethod } = req.body;
+    const { items, paymentMethod, customerId, amountTendered, notes } = req.body;
     let totalAmount = 0;
 
-    // 1. Create the Sale record
     const sale = await Sale.create({
-      totalAmount: 0, // Placeholder, update later
+      totalAmount: 0,
       paymentMethod,
-      userId: req.user.id
+      userId: req.user.id,
+      customerId: customerId || null,
+      amountTendered: amountTendered || null,
+      notes
     }, { transaction });
 
-    // 2. Process items, update stock, and create sale items
     for (const item of items) {
       const product = await Product.findByPk(item.productId, { transaction });
-      
-      if (!product) {
-        throw new Error(`Product ${item.productId} not found`);
-      }
 
+      if (!product) throw new Error(`Product ${item.productId} not found`);
       if (product.stockQuantity < item.quantity) {
         throw new Error(`Insufficient stock for ${product.name}`);
       }
@@ -37,21 +36,32 @@ exports.createSale = async (req, res) => {
         totalPrice: itemTotalPrice
       }, { transaction });
 
-      // Update product stock
       await product.update({
         stockQuantity: product.stockQuantity - item.quantity
       }, { transaction });
     }
 
-    // 3. Update final total amount of the sale
-    await sale.update({ totalAmount }, { transaction });
+    const change = amountTendered ? parseFloat(amountTendered) - totalAmount : null;
+    await sale.update({ totalAmount, change }, { transaction });
+
+    // Update customer stats if linked
+    if (customerId) {
+      const customer = await Customer.findByPk(customerId, { transaction });
+      if (customer) {
+        await customer.update({
+          totalOrders: customer.totalOrders + 1,
+          totalSpent: parseFloat(customer.totalSpent) + totalAmount
+        }, { transaction });
+      }
+    }
 
     await transaction.commit();
-    
+
     const completedSale = await Sale.findByPk(sale.id, {
       include: [
         { model: SaleItem, include: [Product] },
-        { model: User, attributes: ['username'] }
+        { model: User, attributes: ['id', 'username'] },
+        { model: Customer, attributes: ['id', 'name'], required: false }
       ]
     });
 
@@ -62,17 +72,31 @@ exports.createSale = async (req, res) => {
   }
 };
 
-// @desc    Get all sales
+// @desc    Get all sales (with pagination)
 exports.getSales = async (req, res) => {
   try {
-    const sales = await Sale.findAll({
+    const { page = 1, limit = 50, status, startDate, endDate } = req.query;
+    const where = {};
+
+    if (status) where.status = status;
+    if (startDate && endDate) {
+      where.createdAt = { [Op.between]: [new Date(startDate), new Date(endDate)] };
+    }
+
+    const offset = (parseInt(page) - 1) * parseInt(limit);
+    const { count, rows } = await Sale.findAndCountAll({
+      where,
       include: [
         { model: SaleItem, include: [Product] },
-        { model: User, attributes: ['username'] }
+        { model: User, attributes: ['id', 'username'] },
+        { model: Customer, attributes: ['id', 'name'], required: false }
       ],
-      order: [['createdAt', 'DESC']]
+      order: [['createdAt', 'DESC']],
+      limit: parseInt(limit),
+      offset
     });
-    res.json(sales);
+
+    res.json({ total: count, page: parseInt(page), sales: rows });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -84,12 +108,55 @@ exports.getSale = async (req, res) => {
     const sale = await Sale.findByPk(req.params.id, {
       include: [
         { model: SaleItem, include: [Product] },
-        { model: User, attributes: ['username'] }
+        { model: User, attributes: ['id', 'username'] },
+        { model: Customer, attributes: ['id', 'name'], required: false }
       ]
     });
     if (!sale) return res.status(404).json({ message: 'Sale not found' });
     res.json(sale);
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Refund a sale — restores stock, updates customer stats
+exports.refundSale = async (req, res) => {
+  const transaction = await sequelize.transaction();
+  try {
+    const sale = await Sale.findByPk(req.params.id, {
+      include: [{ model: SaleItem, include: [Product] }],
+      transaction
+    });
+
+    if (!sale) return res.status(404).json({ message: 'Sale not found' });
+    if (sale.status !== 'completed') {
+      return res.status(400).json({ message: `Cannot refund a sale with status '${sale.status}'` });
+    }
+
+    // Restore stock for each item
+    for (const item of sale.SaleItems) {
+      await item.Product.update({
+        stockQuantity: item.Product.stockQuantity + item.quantity
+      }, { transaction });
+    }
+
+    // Reverse customer stats if linked
+    if (sale.customerId) {
+      const customer = await Customer.findByPk(sale.customerId, { transaction });
+      if (customer) {
+        await customer.update({
+          totalOrders: Math.max(0, customer.totalOrders - 1),
+          totalSpent: Math.max(0, parseFloat(customer.totalSpent) - parseFloat(sale.totalAmount))
+        }, { transaction });
+      }
+    }
+
+    await sale.update({ status: 'refunded' }, { transaction });
+    await transaction.commit();
+
+    res.json({ message: 'Sale refunded successfully', sale });
+  } catch (error) {
+    await transaction.rollback();
+    res.status(400).json({ message: error.message });
   }
 };

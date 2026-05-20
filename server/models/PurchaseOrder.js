@@ -1,0 +1,31 @@
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/database');
+
+const PurchaseOrder = sequelize.define('PurchaseOrder', {
+  id: {
+    type: DataTypes.UUID,
+    defaultValue: DataTypes.UUIDV4,
+    primaryKey: true
+  },
+  poNumber: {
+    type: DataTypes.STRING,
+    unique: true,
+    allowNull: false
+  },
+  status: {
+    type: DataTypes.ENUM('draft', 'sent', 'partial', 'received', 'cancelled'),
+    defaultValue: 'draft'
+  },
+  totalAmount: {
+    type: DataTypes.DECIMAL(12, 2),
+    defaultValue: 0
+  },
+  expectedAt: {
+    type: DataTypes.DATE
+  },
+  notes: {
+    type: DataTypes.TEXT
+  }
+});
+
+module.exports = PurchaseOrder;

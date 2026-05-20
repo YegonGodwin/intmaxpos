@@ -1,0 +1,116 @@
+const { StockTransfer, StockTransferItem, User, sequelize } = require('../models');
+
+// @desc  Get all stock transfers
+exports.getTransfers = async (req, res) => {
+  try {
+    const { status } = req.query;
+    const where = {};
+    if (status && status !== 'all') where.status = status;
+
+    const transfers = await StockTransfer.findAll({
+      where,
+      include: [
+        { model: StockTransferItem },
+        { model: User, as: 'Requester', foreignKey: 'requestedBy', attributes: ['id', 'username'] }
+      ],
+      order: [['createdAt', 'DESC']]
+    });
+    res.json(transfers);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc  Get single transfer
+exports.getTransfer = async (req, res) => {
+  try {
+    const transfer = await StockTransfer.findByPk(req.params.id, {
+      include: [
+        { model: StockTransferItem },
+        { model: User, as: 'Requester', foreignKey: 'requestedBy', attributes: ['id', 'username'] }
+      ]
+    });
+    if (!transfer) return res.status(404).json({ message: 'Transfer not found' });
+    res.json(transfer);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc  Create stock transfer request
+exports.createTransfer = async (req, res) => {
+  const transaction = await sequelize.transaction();
+  try {
+    const { fromBranch, toBranch, items, notes } = req.body;
+
+    if (fromBranch === toBranch) {
+      return res.status(400).json({ message: 'Source and destination branches cannot be the same' });
+    }
+
+    const count = await StockTransfer.count({ transaction });
+    const transferNumber = `TRF-${String(count + 1).padStart(4, '0')}`;
+
+    const transfer = await StockTransfer.create({
+      transferNumber,
+      fromBranch,
+      toBranch,
+      status: 'pending',
+      requestedBy: req.user.id,
+      notes
+    }, { transaction });
+
+    for (const item of items) {
+      await StockTransferItem.create({
+        stockTransferId: transfer.id,
+        productName: item.productName,
+        sku: item.sku,
+        quantity: item.quantity
+      }, { transaction });
+    }
+
+    await transaction.commit();
+
+    const result = await StockTransfer.findByPk(transfer.id, {
+      include: [StockTransferItem]
+    });
+    res.status(201).json(result);
+  } catch (error) {
+    await transaction.rollback();
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// @desc  Update transfer status (approve / reject / mark in-transit / complete)
+exports.updateTransferStatus = async (req, res) => {
+  try {
+    const transfer = await StockTransfer.findByPk(req.params.id);
+    if (!transfer) return res.status(404).json({ message: 'Transfer not found' });
+
+    const { status } = req.body;
+    const validTransitions = {
+      pending:    ['approved', 'rejected'],
+      approved:   ['in-transit', 'rejected'],
+      'in-transit': ['completed', 'rejected'],
+      completed:  [],
+      rejected:   []
+    };
+
+    if (!validTransitions[transfer.status].includes(status)) {
+      return res.status(400).json({
+        message: `Cannot transition from '${transfer.status}' to '${status}'`
+      });
+    }
+
+    // Only admin/manager can approve or reject
+    if (['approved', 'rejected'].includes(status)) {
+      if (!['admin', 'manager'].includes(req.user.role)) {
+        return res.status(403).json({ message: 'Only admin or manager can approve/reject transfers' });
+      }
+    }
+
+    await transfer.update({ status });
+    res.json(transfer);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};

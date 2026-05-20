@@ -18,6 +18,15 @@ const Sale = sequelize.define('Sale', {
   status: {
     type: DataTypes.ENUM('completed', 'refunded', 'cancelled'),
     defaultValue: 'completed'
+  },
+  amountTendered: {
+    type: DataTypes.DECIMAL(10, 2)
+  },
+  change: {
+    type: DataTypes.DECIMAL(10, 2)
+  },
+  notes: {
+    type: DataTypes.TEXT
   }
 });
 

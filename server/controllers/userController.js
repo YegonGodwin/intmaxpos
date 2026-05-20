@@ -1,0 +1,86 @@
+const { User } = require('../models');
+
+// @desc  Get all users (admin only)
+exports.getUsers = async (req, res) => {
+  try {
+    const users = await User.findAll({
+      attributes: { exclude: ['password'] },
+      order: [['createdAt', 'DESC']]
+    });
+    res.json(users);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc  Get single user
+exports.getUser = async (req, res) => {
+  try {
+    const user = await User.findByPk(req.params.id, {
+      attributes: { exclude: ['password'] }
+    });
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json(user);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc  Update user (role, isActive)
+exports.updateUser = async (req, res) => {
+  try {
+    const user = await User.findByPk(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    // Prevent admin from deactivating themselves
+    if (req.user.id === user.id && req.body.isActive === false) {
+      return res.status(400).json({ message: 'You cannot deactivate your own account' });
+    }
+
+    const { username, email, role, isActive } = req.body;
+    await user.update({ username, email, role, isActive });
+
+    const updated = await User.findByPk(user.id, {
+      attributes: { exclude: ['password'] }
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// @desc  Reset user password (admin only)
+exports.resetPassword = async (req, res) => {
+  try {
+    const user = await User.findByPk(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const { password } = req.body;
+    if (!password || password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters' });
+    }
+
+    // The beforeUpdate hook handles hashing
+    await user.update({ password });
+    res.json({ message: 'Password reset successfully' });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// @desc  Delete user (soft delete via isActive)
+exports.deleteUser = async (req, res) => {
+  try {
+    const user = await User.findByPk(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (req.user.id === user.id) {
+      return res.status(400).json({ message: 'You cannot delete your own account' });
+    }
+
+    await user.update({ isActive: false });
+    res.json({ message: 'User deactivated' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
