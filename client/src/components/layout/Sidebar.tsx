@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  ShoppingCart, ClipboardList, Package, ArrowLeftRight,
+  LayoutDashboard, ShoppingCart, ClipboardList, Package, ArrowLeftRight,
   Users, Truck, BarChart2, Settings, LogOut,
 } from 'lucide-react'
 import { useAuthStore, canAccess } from '@/store/authStore'
@@ -8,6 +8,12 @@ import { cn } from '@/lib/utils'
 
 // ─── Nav groups ───────────────────────────────────────────────────────────────
 const NAV_GROUPS = [
+  {
+    label: 'Overview',
+    items: [
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    ],
+  },
   {
     label: 'Sales',
     items: [
@@ -57,18 +63,12 @@ export default function Sidebar() {
     <aside className="w-20 lg:w-56 bg-[var(--sf-blue)] min-h-screen flex flex-col shrink-0">
 
       {/* Logo */}
-      <div className="h-20 flex items-center justify-center lg:justify-start px-4 border-b border-white/5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-lg shadow-blue-900/20 shrink-0">
-            <img src="/logo.png" alt="IntMax Logo" className="w-full h-full object-contain" />
-          </div>
-          <div className="hidden lg:block">
-            <h1 className="text-white font-black text-lg leading-tight tracking-tighter">
-              IntMax <span className="text-[var(--sf-orange)]">POS</span>
-            </h1>
-            <p className="text-[10px] text-white/40 font-bold uppercase tracking-widest">Enterprise</p>
-          </div>
-        </div>
+      <div className="h-20 flex items-center justify-center px-4 border-b border-white/5">
+        <img
+          src="/poslogo.png"
+          alt="IntMax POS"
+          className="h-12 w-auto object-contain"
+        />
       </div>
 
       {/* Nav groups */}

@@ -46,8 +46,13 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         {/* Logo and Branding */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-white rounded-2xl shadow-sm mb-4 p-2">
-            <img src="/logo.png" alt="IntMax Logo" className="w-full h-full object-contain" />
+          <div className="inline-flex items-center justify-center w-24 h-24 rounded-2xl shadow-sm mb-4 overflow-hidden bg-[var(--sf-blue)]">
+            <img
+              src="/poslogo.png"
+              alt="IntMax Logo"
+              className="w-full h-full object-contain p-1"
+              onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
+            />
           </div>
           <h1 className="text-3xl font-bold text-[var(--sf-blue)] tracking-tight">IntMax POS</h1>
           <p className="text-gray-500 mt-2">Manage your business with ease</p>

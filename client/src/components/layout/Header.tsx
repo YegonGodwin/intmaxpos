@@ -3,6 +3,7 @@ import { Bell } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 
 const PAGE_TITLES: Record<string, string> = {
+  '/dashboard':      'Dashboard',
   '/pos':            'Point of Sale',
   '/orders':         'Orders',
   '/inventory':      'Inventory',

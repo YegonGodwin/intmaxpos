@@ -25,22 +25,22 @@ export const useAuthStore = create<AuthStore>()(
     }),
     {
       name:    'intmax-auth',
-      storage: createJSONStorage(() => sessionStorage), // clears on tab close
+      storage: createJSONStorage(() => sessionStorage),
     }
   )
 )
 
 // ─── Role permission map ──────────────────────────────────────────────────────
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
-  admin:   ['/pos', '/orders', '/inventory', '/stock-transfer', '/customers', '/suppliers', '/reports', '/settings'],
-  manager: ['/pos', '/orders', '/inventory', '/stock-transfer', '/customers', '/suppliers', '/reports'],
+  admin:   ['/dashboard', '/pos', '/orders', '/inventory', '/stock-transfer', '/customers', '/suppliers', '/reports', '/settings'],
+  manager: ['/dashboard', '/pos', '/orders', '/inventory', '/stock-transfer', '/customers', '/suppliers', '/reports'],
   cashier: ['/pos', '/orders'],
 }
 
 // Where each role lands after login
 export const ROLE_HOME: Record<UserRole, string> = {
-  admin:   '/reports',
-  manager: '/reports',
+  admin:   '/dashboard',
+  manager: '/dashboard',
   cashier: '/pos',
 }
 

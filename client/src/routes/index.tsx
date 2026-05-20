@@ -4,6 +4,7 @@ import ProtectedRoute from '@/components/auth/ProtectedRoute'
 import RoleRedirect from '@/components/auth/RoleRedirect'
 import LoginPage from '@/pages/auth/LoginPage'
 import UnauthorizedPage from '@/pages/auth/UnauthorizedPage'
+import DashboardPage from '@/pages/dashboard/DashboardPage'
 import PosPage from '@/pages/pos/PosPage'
 import OrdersPage from '@/pages/orders/OrdersPage'
 import InventoryPage from '@/pages/inventory/InventoryPage'
@@ -26,6 +27,7 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute><AppShell /></ProtectedRoute>,
     children: [
       { index: true,              element: <RoleRedirect />                    },
+      { path: 'dashboard',        element: protect(<DashboardPage />)          },
       { path: 'pos',              element: protect(<PosPage />)                },
       { path: 'orders',           element: protect(<OrdersPage />)             },
       { path: 'inventory',        element: protect(<InventoryPage />)          },
