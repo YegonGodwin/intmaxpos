@@ -6,10 +6,11 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatCurrency(amount: number): string {
+  const safeAmount = Number.isFinite(amount) ? amount : 0
   return 'Ksh ' + new Intl.NumberFormat('en-KE', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(amount)
+  }).format(safeAmount)
 }
 
 export function formatDate(date: string | Date): string {

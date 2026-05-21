@@ -233,7 +233,7 @@ export default function PosPage() {
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    <span className="text-sm font-bold text-[var(--sf-text)] w-20 text-right">{formatCurrency(item.subtotal)}</span>
+                    <span className="text-sm font-bold text-[var(--sf-text)] w-20 text-right">{formatCurrency(item.quantity * Number(item.product.price))}</span>
                     <button
                       onClick={() => removeItem(item.product.id)}
                       className="opacity-0 group-hover:opacity-100 p-1 rounded text-gray-300 hover:text-red-500 transition-all"

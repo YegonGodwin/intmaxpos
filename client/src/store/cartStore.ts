@@ -16,6 +16,15 @@ interface CartStore {
 
 const TAX_RATE = 0.12
 
+function toMoney(value: unknown): number {
+  const amount = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(amount) ? amount : 0
+}
+
+function lineSubtotal(item: CartItem): number {
+  return item.quantity * toMoney(item.product.price)
+}
+
 export const useCartStore = create<CartStore>((set, get) => ({
   items: [],
   discount: 0,
@@ -27,12 +36,12 @@ export const useCartStore = create<CartStore>((set, get) => ({
       set({
         items: items.map((i) =>
           i.product.id === product.id
-            ? { ...i, quantity: i.quantity + 1, subtotal: (i.quantity + 1) * i.product.price }
+            ? { ...i, quantity: i.quantity + 1, subtotal: (i.quantity + 1) * toMoney(i.product.price) }
             : i
         ),
       })
     } else {
-      set({ items: [...items, { product, quantity: 1, subtotal: product.price }] })
+      set({ items: [...items, { product, quantity: 1, subtotal: toMoney(product.price) }] })
     }
   },
 
@@ -47,21 +56,21 @@ export const useCartStore = create<CartStore>((set, get) => ({
     set({
       items: get().items.map((i) =>
         i.product.id === productId
-          ? { ...i, quantity: qty, subtotal: qty * i.product.price }
+          ? { ...i, quantity: qty, subtotal: qty * toMoney(i.product.price) }
           : i
       ),
     })
   },
 
-  setDiscount: (discount) => set({ discount }),
+  setDiscount: (discount) => set({ discount: toMoney(discount) }),
   clearCart: () => set({ items: [], discount: 0 }),
 
-  subtotal: () => get().items.reduce((sum, i) => sum + i.subtotal, 0),
+  subtotal: () => get().items.reduce((sum, i) => sum + lineSubtotal(i), 0),
   tax: () => get().subtotal() * TAX_RATE,
   total: () => {
     const sub = get().subtotal()
     const tax = get().tax()
-    const disc = get().discount
-    return sub + tax - disc
+    const disc = toMoney(get().discount)
+    return Math.max(0, sub + tax - disc)
   },
 }))
