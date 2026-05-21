@@ -9,11 +9,18 @@ const generateToken = (id) => {
 
 exports.register = async (req, res) => {
   try {
-    const { username, email, password, role } = req.body;
+    const username = req.body.username.trim();
+    const email = req.body.email.trim().toLowerCase();
+    const { password, role } = req.body;
 
-    const userExists = await User.findOne({ where: { email } });
-    if (userExists) {
-      return res.status(400).json({ message: 'User already exists' });
+    const emailExists = await User.findOne({ where: { email } });
+    if (emailExists) {
+      return res.status(400).json({ message: 'A user with this email already exists' });
+    }
+
+    const usernameExists = await User.findOne({ where: { username } });
+    if (usernameExists) {
+      return res.status(400).json({ message: 'A user with this username already exists' });
     }
 
     const user = await User.create({

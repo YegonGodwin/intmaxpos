@@ -6,7 +6,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useAuthStore, ROLE_HOME, type UserRole } from '@/store/authStore'
-import { cn } from '@/lib/utils'
 import api from '@/lib/api'
 
 type Role = UserRole

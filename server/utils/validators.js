@@ -2,8 +2,8 @@ const Joi = require('joi');
 
 const authSchemas = {
   register: Joi.object({
-    username: Joi.string().alphanum().min(3).max(30).required(),
-    email: Joi.string().email().required(),
+    username: Joi.string().trim().min(3).max(50).required(),
+    email: Joi.string().trim().lowercase().email().required(),
     password: Joi.string().min(6).required(),
     role: Joi.string().valid('admin', 'manager', 'cashier')
   }),

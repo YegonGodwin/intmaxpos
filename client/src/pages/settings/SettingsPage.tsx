@@ -20,6 +20,10 @@ const ROLE_COLORS: Record<Role, string> = {
 
 const inputCls = 'w-full px-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none transition'
 
+function getApiErrorMessage(err: unknown, fallback: string) {
+  return (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+}
+
 export default function SettingsPage() {
   const [section, setSection] = useState<Section>('business')
 
@@ -182,6 +186,8 @@ function UsersSection() {
   const [showAdd, setShowAdd] = useState(false)
   const [showPw, setShowPw]   = useState(false)
   const [saving, setSaving]   = useState(false)
+  const [error, setError]     = useState('')
+  const [success, setSuccess] = useState('')
   const [form, setForm]       = useState({ username: '', email: '', role: 'cashier' as Role, password: '' })
 
   const fetchUsers = useCallback(async () => {
@@ -213,15 +219,32 @@ function UsersSection() {
   }
 
   const addUser = async () => {
-    if (!form.username || !form.email || !form.password) return
+    const payload = {
+      ...form,
+      username: form.username.trim(),
+      email: form.email.trim().toLowerCase(),
+    }
+
+    setError('')
+    setSuccess('')
+
+    if (!payload.username || !payload.email || !payload.password) {
+      setError('Username, email, and password are required')
+      return
+    }
+
     setSaving(true)
     try {
-      await api.post('/auth/register', form)
+      await api.post('/auth/register', payload)
       setForm({ username: '', email: '', role: 'cashier', password: '' })
       setShowAdd(false)
       await fetchUsers()
-    } catch (err) { console.error(err) }
-    finally { setSaving(false) }
+      setSuccess('User created successfully')
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not create user'))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -235,6 +258,18 @@ function UsersSection() {
           </button>
         }
       />
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700">
+          {success}
+        </div>
+      )}
 
       {showAdd && (
         <Card>
