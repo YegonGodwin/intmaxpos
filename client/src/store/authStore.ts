@@ -5,23 +5,25 @@ export type UserRole = 'admin' | 'manager' | 'cashier'
 
 export interface AuthUser {
   id: string
-  name: string
+  name: string   // mapped from username
   email: string
   role: UserRole
 }
 
 interface AuthStore {
   user: AuthUser | null
-  login: (user: AuthUser) => void
+  token: string | null
+  login: (user: AuthUser, token: string) => void
   logout: () => void
 }
 
 export const useAuthStore = create<AuthStore>()(
   persist(
     (set) => ({
-      user: null,
-      login:  (user) => set({ user }),
-      logout: ()     => set({ user: null }),
+      user:   null,
+      token:  null,
+      login:  (user, token) => set({ user, token }),
+      logout: ()            => set({ user: null, token: null }),
     }),
     {
       name:    'intmax-auth',

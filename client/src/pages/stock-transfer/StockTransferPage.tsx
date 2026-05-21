@@ -1,109 +1,60 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   ArrowLeftRight, Plus, Search, CheckCircle2,
   Clock, XCircle, Eye, X, Check, Truck,
-  Package, AlertTriangle,
+  Package, AlertTriangle, Loader2,
 } from 'lucide-react'
 import { cn, formatDate } from '@/lib/utils'
+import type { StockTransfer, StockTransferItem } from '@/types'
+import api from '@/lib/api'
 
-// ─── Types ────────────────────────────────────────────────────────────────────
 type TransferStatus = 'pending' | 'approved' | 'in-transit' | 'completed' | 'rejected'
 
-interface TransferItem {
-  productName: string
-  sku: string
-  quantity: number
-}
-
-interface StockTransfer {
-  id: string
-  fromBranch: string
-  toBranch: string
-  items: TransferItem[]
-  status: TransferStatus
-  requestedBy: string
-  createdAt: string
-  notes?: string
-}
-
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-const BRANCHES = ['Main Warehouse', 'Branch 01 - Makati', 'Branch 02 - BGC', 'Branch 03 - Quezon City']
-
-const MOCK_TRANSFERS: StockTransfer[] = [
-  {
-    id: 'TRF-0041', fromBranch: 'Main Warehouse', toBranch: 'Branch 01 - Makati',
-    status: 'completed', requestedBy: 'Jane Smith', createdAt: '2026-05-18T09:00:00Z',
-    notes: 'Monthly restock',
-    items: [
-      { productName: 'Fresh Milk 1L',       sku: 'DAI-001', quantity: 50 },
-      { productName: 'Arabica Coffee 500g',  sku: 'BEV-001', quantity: 20 },
-    ],
-  },
-  {
-    id: 'TRF-0042', fromBranch: 'Main Warehouse', toBranch: 'Branch 02 - BGC',
-    status: 'in-transit', requestedBy: 'John Doe', createdAt: '2026-05-19T08:30:00Z',
-    items: [
-      { productName: 'Cooking Oil 2L',       sku: 'PAN-001', quantity: 30 },
-      { productName: 'Premium Rice 5kg',     sku: 'PAN-002', quantity: 40 },
-      { productName: 'Canned Tuna 180g',     sku: 'CAN-001', quantity: 100 },
-    ],
-  },
-  {
-    id: 'TRF-0043', fromBranch: 'Branch 01 - Makati', toBranch: 'Branch 03 - Quezon City',
-    status: 'pending', requestedBy: 'Jane Smith', createdAt: '2026-05-19T11:00:00Z',
-    notes: 'Urgent — low stock at QC branch',
-    items: [
-      { productName: 'Organic Eggs (12pcs)', sku: 'DAI-002', quantity: 24 },
-    ],
-  },
-  {
-    id: 'TRF-0040', fromBranch: 'Main Warehouse', toBranch: 'Branch 03 - Quezon City',
-    status: 'rejected', requestedBy: 'John Doe', createdAt: '2026-05-17T14:00:00Z',
-    notes: 'Insufficient warehouse stock',
-    items: [
-      { productName: 'Shampoo 200ml',        sku: 'PER-001', quantity: 60 },
-    ],
-  },
-  {
-    id: 'TRF-0039', fromBranch: 'Main Warehouse', toBranch: 'Branch 01 - Makati',
-    status: 'approved', requestedBy: 'Jane Smith', createdAt: '2026-05-19T13:00:00Z',
-    items: [
-      { productName: 'Mineral Water 6L',     sku: 'BEV-003', quantity: 80 },
-      { productName: 'Laundry Detergent 1kg',sku: 'HOU-001', quantity: 35 },
-    ],
-  },
-]
-
-// ─── Status config ────────────────────────────────────────────────────────────
 const STATUS_CONFIG: Record<TransferStatus, { label: string; badge: string; icon: React.ElementType }> = {
-  pending:    { label: 'Pending',    badge: 'bg-amber-50  text-amber-700',  icon: Clock        },
-  approved:   { label: 'Approved',   badge: 'bg-blue-50   text-blue-700',   icon: CheckCircle2 },
-  'in-transit':{ label: 'In Transit', badge: 'bg-purple-50 text-purple-700', icon: Truck        },
-  completed:  { label: 'Completed',  badge: 'bg-green-50  text-green-700',  icon: CheckCircle2 },
-  rejected:   { label: 'Rejected',   badge: 'bg-red-50    text-red-600',    icon: XCircle      },
+  pending:      { label: 'Pending',    badge: 'bg-amber-50  text-amber-700',  icon: Clock        },
+  approved:     { label: 'Approved',   badge: 'bg-blue-50   text-blue-700',   icon: CheckCircle2 },
+  'in-transit': { label: 'In Transit', badge: 'bg-purple-50 text-purple-700', icon: Truck        },
+  completed:    { label: 'Completed',  badge: 'bg-green-50  text-green-700',  icon: CheckCircle2 },
+  rejected:     { label: 'Rejected',   badge: 'bg-red-50    text-red-600',    icon: XCircle      },
 }
 
-// ─── Empty form ───────────────────────────────────────────────────────────────
-const EMPTY_ITEM: TransferItem = { productName: '', sku: '', quantity: 1 }
+const BRANCHES = ['Main Warehouse', 'Branch 01 - Nairobi CBD', 'Branch 02 - Westlands', 'Branch 03 - Mombasa Road']
+const EMPTY_ITEM: StockTransferItem = { id: '', stockTransferId: '', productName: '', sku: '', quantity: 1 }
 
 export default function StockTransferPage() {
-  const [transfers, setTransfers]   = useState<StockTransfer[]>(MOCK_TRANSFERS)
-  const [search, setSearch]         = useState('')
+  const [transfers, setTransfers]       = useState<StockTransfer[]>([])
+  const [loading, setLoading]           = useState(true)
+  const [search, setSearch]             = useState('')
   const [statusFilter, setStatusFilter] = useState<TransferStatus | 'all'>('all')
-  const [selected, setSelected]     = useState<StockTransfer | null>(null)
-  const [showNew, setShowNew]       = useState(false)
+  const [selected, setSelected]         = useState<StockTransfer | null>(null)
+  const [showNew, setShowNew]           = useState(false)
+  const [submitting, setSubmitting]     = useState(false)
+  const [updating, setUpdating]         = useState(false)
 
-  // New transfer form state
   const [form, setForm] = useState({
     fromBranch: BRANCHES[0],
     toBranch:   BRANCHES[1],
     notes:      '',
-    items:      [{ ...EMPTY_ITEM }] as TransferItem[],
+    items:      [{ ...EMPTY_ITEM }],
   })
+
+  const fetchTransfers = useCallback(async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/stock-transfers')
+      setTransfers(data)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { fetchTransfers() }, [fetchTransfers])
 
   const filtered = useMemo(() =>
     transfers.filter(t => {
-      const matchSearch = t.id.toLowerCase().includes(search.toLowerCase()) ||
+      const matchSearch = t.transferNumber.toLowerCase().includes(search.toLowerCase()) ||
                           t.fromBranch.toLowerCase().includes(search.toLowerCase()) ||
                           t.toBranch.toLowerCase().includes(search.toLowerCase())
       const matchStatus = statusFilter === 'all' || t.status === statusFilter
@@ -118,57 +69,63 @@ export default function StockTransferPage() {
     completed: transfers.filter(t => t.status === 'completed').length,
   }), [transfers])
 
-  const handleApprove = (id: string) =>
-    setTransfers(prev => prev.map(t => t.id === id ? { ...t, status: 'approved' } : t))
-
-  const handleReject = (id: string) =>
-    setTransfers(prev => prev.map(t => t.id === id ? { ...t, status: 'rejected' } : t))
-
-  const handleSubmitTransfer = () => {
-    if (!form.fromBranch || !form.toBranch || form.fromBranch === form.toBranch) return
-    const newTransfer: StockTransfer = {
-      id:          `TRF-${String(Date.now()).slice(-4)}`,
-      fromBranch:  form.fromBranch,
-      toBranch:    form.toBranch,
-      items:       form.items.filter(i => i.productName.trim()),
-      status:      'pending',
-      requestedBy: 'John Doe',
-      createdAt:   new Date().toISOString(),
-      notes:       form.notes || undefined,
+  const handleStatusUpdate = async (id: string, status: string) => {
+    setUpdating(true)
+    try {
+      await api.patch(`/stock-transfers/${id}/status`, { status })
+      await fetchTransfers()
+      setSelected(prev => prev ? { ...prev, status: status as TransferStatus } : prev)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setUpdating(false)
     }
-    setTransfers(prev => [newTransfer, ...prev])
-    setShowNew(false)
-    setForm({ fromBranch: BRANCHES[0], toBranch: BRANCHES[1], notes: '', items: [{ ...EMPTY_ITEM }] })
+  }
+
+  const handleSubmitTransfer = async () => {
+    if (!form.fromBranch || !form.toBranch || form.fromBranch === form.toBranch) return
+    setSubmitting(true)
+    try {
+      await api.post('/stock-transfers', {
+        fromBranch: form.fromBranch,
+        toBranch:   form.toBranch,
+        notes:      form.notes || undefined,
+        items:      form.items.filter(i => i.productName.trim()).map(i => ({
+          productName: i.productName,
+          sku:         i.sku,
+          quantity:    i.quantity,
+        })),
+      })
+      await fetchTransfers()
+      setShowNew(false)
+      setForm({ fromBranch: BRANCHES[0], toBranch: BRANCHES[1], notes: '', items: [{ ...EMPTY_ITEM }] })
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const addItem    = () => setForm(f => ({ ...f, items: [...f.items, { ...EMPTY_ITEM }] }))
   const removeItem = (i: number) => setForm(f => ({ ...f, items: f.items.filter((_, idx) => idx !== i) }))
-  const setItem    = (i: number, field: keyof TransferItem, val: string | number) =>
+  const setItem    = (i: number, field: keyof StockTransferItem, val: string | number) =>
     setForm(f => ({ ...f, items: f.items.map((item, idx) => idx === i ? { ...item, [field]: val } : item) }))
 
   return (
     <>
       <div className="flex h-[calc(100vh-64px)] overflow-hidden">
-
-        {/* ── Main panel ──────────────────────────────────────────────── */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[var(--sf-bg)]">
           <div className="px-6 pt-5 pb-4 flex flex-col gap-4">
-
-            {/* Header */}
             <div className="flex items-center justify-between">
               <div>
                 <h1 className="text-xl font-bold text-[var(--sf-text)]">Stock Transfer</h1>
                 <p className="text-xs text-gray-400 mt-0.5">Manage inventory movement between branches</p>
               </div>
-              <button
-                onClick={() => setShowNew(true)}
-                className="flex items-center gap-2 bg-[var(--sf-orange)] hover:bg-[#d95316] text-white font-semibold px-4 py-2.5 rounded-xl shadow-md shadow-orange-200 transition-all text-sm"
-              >
+              <button onClick={() => setShowNew(true)} className="flex items-center gap-2 bg-[var(--sf-orange)] hover:bg-[#d95316] text-white font-semibold px-4 py-2.5 rounded-xl shadow-md shadow-orange-200 transition-all text-sm">
                 <Plus size={16} /> New Transfer
               </button>
             </div>
 
-            {/* Stats */}
             <div className="grid grid-cols-3 gap-3">
               {[
                 { label: 'Pending Approval', value: stats.pending,   icon: Clock,        bg: 'bg-amber-50',  color: 'text-amber-600'  },
@@ -187,30 +144,18 @@ export default function StockTransferPage() {
               ))}
             </div>
 
-            {/* Search + filter */}
             <div className="flex gap-3">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
-                <input
-                  type="text"
-                  placeholder="Search by ID or branch…"
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2.5 bg-white rounded-xl border border-gray-200 focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none text-sm transition"
-                />
+                <input type="text" placeholder="Search by ID or branch…" value={search} onChange={e => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2.5 bg-white rounded-xl border border-gray-200 focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none text-sm transition" />
               </div>
               <div className="flex gap-1.5">
                 {(['all', 'pending', 'approved', 'in-transit', 'completed', 'rejected'] as const).map(s => (
-                  <button
-                    key={s}
-                    onClick={() => setStatusFilter(s)}
-                    className={cn(
-                      'px-3 py-2 rounded-xl text-xs font-semibold capitalize transition-all border whitespace-nowrap',
-                      statusFilter === s
-                        ? 'bg-[var(--sf-blue)] text-white border-[var(--sf-blue)]'
-                        : 'bg-white text-gray-500 border-gray-200 hover:border-[var(--sf-blue)] hover:text-[var(--sf-blue)]'
-                    )}
-                  >
+                  <button key={s} onClick={() => setStatusFilter(s)}
+                    className={cn('px-3 py-2 rounded-xl text-xs font-semibold capitalize transition-all border whitespace-nowrap',
+                      statusFilter === s ? 'bg-[var(--sf-blue)] text-white border-[var(--sf-blue)]' : 'bg-white text-gray-500 border-gray-200 hover:border-[var(--sf-blue)] hover:text-[var(--sf-blue)]'
+                    )}>
                     {s === 'all' ? 'All' : s.replace('-', ' ')}
                   </button>
                 ))}
@@ -218,81 +163,77 @@ export default function StockTransferPage() {
             </div>
           </div>
 
-          {/* Table */}
           <div className="flex-1 overflow-hidden mx-6 mb-6 bg-white rounded-2xl border border-gray-100 flex flex-col">
-            <div className="flex-1 overflow-y-auto">
-              <table className="w-full text-left">
-                <thead className="sticky top-0 bg-gray-50 border-b border-gray-100 z-10">
-                  <tr>
-                    {['Transfer ID', 'From', 'To', 'Items', 'Requested By', 'Date', 'Status', ''].map(h => (
-                      <th key={h} className="px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {filtered.map(t => {
-                    const s = STATUS_CONFIG[t.status]
-                    const StatusIcon = s.icon
-                    const isSelected = selected?.id === t.id
-                    return (
-                      <tr
-                        key={t.id}
-                        onClick={() => setSelected(isSelected ? null : t)}
-                        className={cn('group cursor-pointer transition-colors', isSelected ? 'bg-[var(--sf-orange)]/5' : 'hover:bg-gray-50/80')}
-                      >
-                        <td className="px-5 py-4">
-                          <span className={cn('font-bold text-sm transition-colors', isSelected ? 'text-[var(--sf-orange)]' : 'text-[var(--sf-blue)] group-hover:text-[var(--sf-orange)]')}>
-                            {t.id}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-sm text-gray-600">{t.fromBranch}</td>
-                        <td className="px-5 py-4 text-sm text-gray-600">{t.toBranch}</td>
-                        <td className="px-5 py-4 text-sm text-gray-500">{t.items.length} item{t.items.length !== 1 ? 's' : ''}</td>
-                        <td className="px-5 py-4 text-sm text-gray-600">{t.requestedBy}</td>
-                        <td className="px-5 py-4 text-xs text-gray-400 whitespace-nowrap">{formatDate(t.createdAt)}</td>
-                        <td className="px-5 py-4">
-                          <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider', s.badge)}>
-                            <StatusIcon size={11} />{s.label}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4">
-                          <Eye size={15} className={cn('transition-colors', isSelected ? 'text-[var(--sf-orange)]' : 'text-gray-300 group-hover:text-gray-400')} />
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-              {filtered.length === 0 && (
-                <div className="py-16 flex flex-col items-center justify-center text-gray-300 gap-3">
-                  <ArrowLeftRight size={40} strokeWidth={1.2} />
-                  <p className="text-sm">No transfers found</p>
-                </div>
-              )}
-            </div>
+            {loading ? (
+              <div className="flex-1 flex items-center justify-center gap-3 text-gray-400">
+                <Loader2 size={24} className="animate-spin" /><span className="text-sm">Loading transfers…</span>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto">
+                <table className="w-full text-left">
+                  <thead className="sticky top-0 bg-gray-50 border-b border-gray-100 z-10">
+                    <tr>
+                      {['Transfer ID', 'From', 'To', 'Items', 'Requested By', 'Date', 'Status', ''].map(h => (
+                        <th key={h} className="px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {filtered.map(t => {
+                      const s = STATUS_CONFIG[t.status as TransferStatus] ?? STATUS_CONFIG.pending
+                      const StatusIcon = s.icon
+                      const isSelected = selected?.id === t.id
+                      return (
+                        <tr key={t.id} onClick={() => setSelected(isSelected ? null : t)}
+                          className={cn('group cursor-pointer transition-colors', isSelected ? 'bg-[var(--sf-orange)]/5' : 'hover:bg-gray-50/80')}>
+                          <td className="px-5 py-4">
+                            <span className={cn('font-bold text-sm transition-colors', isSelected ? 'text-[var(--sf-orange)]' : 'text-[var(--sf-blue)] group-hover:text-[var(--sf-orange)]')}>
+                              {t.transferNumber}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4 text-sm text-gray-600">{t.fromBranch}</td>
+                          <td className="px-5 py-4 text-sm text-gray-600">{t.toBranch}</td>
+                          <td className="px-5 py-4 text-sm text-gray-500">{(t.StockTransferItems ?? []).length} item{(t.StockTransferItems ?? []).length !== 1 ? 's' : ''}</td>
+                          <td className="px-5 py-4 text-sm text-gray-600">{t.Requester?.username ?? '—'}</td>
+                          <td className="px-5 py-4 text-xs text-gray-400 whitespace-nowrap">{formatDate(t.createdAt)}</td>
+                          <td className="px-5 py-4">
+                            <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider', s.badge)}>
+                              <StatusIcon size={11} />{s.label}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4">
+                            <Eye size={15} className={cn('transition-colors', isSelected ? 'text-[var(--sf-orange)]' : 'text-gray-300 group-hover:text-gray-400')} />
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                {filtered.length === 0 && (
+                  <div className="py-16 flex flex-col items-center justify-center text-gray-300 gap-3">
+                    <ArrowLeftRight size={40} strokeWidth={1.2} /><p className="text-sm">No transfers found</p>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="px-5 py-3 border-t border-gray-100 text-xs text-gray-400 font-medium">
               {filtered.length} of {transfers.length} transfers
             </div>
           </div>
         </div>
 
-        {/* ── Detail panel ────────────────────────────────────────────── */}
-        <aside className={cn(
-          'shrink-0 bg-white border-l border-gray-100 flex flex-col transition-all duration-300 overflow-hidden',
-          selected ? 'w-[360px]' : 'w-0'
-        )}>
+        <aside className={cn('shrink-0 bg-white border-l border-gray-100 flex flex-col transition-all duration-300 overflow-hidden', selected ? 'w-[360px]' : 'w-0')}>
           {selected && (
             <TransferDetail
               transfer={selected}
               onClose={() => setSelected(null)}
-              onApprove={handleApprove}
-              onReject={handleReject}
+              onStatusUpdate={handleStatusUpdate}
+              updating={updating}
             />
           )}
         </aside>
       </div>
 
-      {/* ── New Transfer Modal ───────────────────────────────────────────── */}
       {showNew && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={e => { if (e.target === e.currentTarget) setShowNew(false) }}>
@@ -319,8 +260,6 @@ export default function StockTransferPage() {
               {form.fromBranch === form.toBranch && (
                 <p className="text-xs text-red-500 flex items-center gap-1"><AlertTriangle size={12} /> Source and destination cannot be the same branch.</p>
               )}
-
-              {/* Items */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Items</label>
@@ -337,7 +276,6 @@ export default function StockTransferPage() {
                   </div>
                 ))}
               </div>
-
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Notes (optional)</label>
                 <textarea rows={2} placeholder="Reason for transfer…" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} className={cn(inputCls, 'resize-none')} />
@@ -345,12 +283,10 @@ export default function StockTransferPage() {
             </div>
             <div className="px-6 pb-6 flex gap-3">
               <button onClick={() => setShowNew(false)} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Cancel</button>
-              <button
-                onClick={handleSubmitTransfer}
-                disabled={form.fromBranch === form.toBranch}
-                className="flex-1 py-3 rounded-xl bg-[var(--sf-orange)] hover:bg-[#d95316] text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Check size={15} /> Submit Transfer
+              <button onClick={handleSubmitTransfer} disabled={form.fromBranch === form.toBranch || submitting}
+                className="flex-1 py-3 rounded-xl bg-[var(--sf-orange)] hover:bg-[#d95316] text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                {submitting ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
+                Submit Transfer
               </button>
             </div>
           </div>
@@ -360,34 +296,27 @@ export default function StockTransferPage() {
   )
 }
 
-// ─── Detail panel ─────────────────────────────────────────────────────────────
-function TransferDetail({ transfer: t, onClose, onApprove, onReject }: {
-  transfer: StockTransfer
-  onClose: () => void
-  onApprove: (id: string) => void
-  onReject:  (id: string) => void
+function TransferDetail({ transfer: t, onClose, onStatusUpdate, updating }: {
+  transfer: StockTransfer; onClose: () => void
+  onStatusUpdate: (id: string, status: string) => void; updating: boolean
 }) {
-  const s = STATUS_CONFIG[t.status]
+  const s = STATUS_CONFIG[t.status as TransferStatus] ?? STATUS_CONFIG.pending
   const StatusIcon = s.icon
-  const totalItems = t.items.reduce((sum, i) => sum + i.quantity, 0)
+  const totalItems = (t.StockTransferItems ?? []).reduce((sum, i) => sum + i.quantity, 0)
 
   return (
     <>
       <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
         <div>
-          <p className="font-bold text-[var(--sf-text)]">{t.id}</p>
+          <p className="font-bold text-[var(--sf-text)]">{t.transferNumber}</p>
           <p className="text-xs text-gray-400 mt-0.5">{formatDate(t.createdAt)}</p>
         </div>
         <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 transition-colors"><X size={18} /></button>
       </div>
-
       <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        {/* Status */}
         <span className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider', s.badge)}>
           <StatusIcon size={13} />{s.label}
         </span>
-
-        {/* Route */}
         <div className="bg-gray-50 rounded-xl p-4 flex items-center gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-0.5">From</p>
@@ -399,24 +328,20 @@ function TransferDetail({ transfer: t, onClose, onApprove, onReject }: {
             <p className="text-sm font-semibold text-[var(--sf-text)] truncate">{t.toBranch}</p>
           </div>
         </div>
-
-        {/* Meta */}
         <div className="grid grid-cols-2 gap-2">
           <div className="bg-gray-50 rounded-xl p-3">
             <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1">Requested By</p>
-            <p className="text-sm font-semibold text-[var(--sf-text)]">{t.requestedBy}</p>
+            <p className="text-sm font-semibold text-[var(--sf-text)]">{t.Requester?.username ?? '—'}</p>
           </div>
           <div className="bg-gray-50 rounded-xl p-3">
             <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1">Total Units</p>
             <p className="text-sm font-semibold text-[var(--sf-text)]">{totalItems} units</p>
           </div>
         </div>
-
-        {/* Items */}
         <div>
           <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-3">Items</p>
           <div className="space-y-2">
-            {t.items.map((item, i) => (
+            {(t.StockTransferItems ?? []).map((item, i) => (
               <div key={i} className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3">
                 <div className="w-8 h-8 rounded-lg bg-[var(--sf-blue)]/10 flex items-center justify-center shrink-0">
                   <Package size={14} className="text-[var(--sf-blue)]" />
@@ -430,7 +355,6 @@ function TransferDetail({ transfer: t, onClose, onApprove, onReject }: {
             ))}
           </div>
         </div>
-
         {t.notes && (
           <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
             <p className="text-[10px] text-amber-600 font-bold uppercase tracking-wider mb-1">Notes</p>
@@ -438,15 +362,31 @@ function TransferDetail({ transfer: t, onClose, onApprove, onReject }: {
           </div>
         )}
       </div>
-
-      {/* Actions */}
       {t.status === 'pending' && (
         <div className="px-5 py-4 border-t border-gray-100 grid grid-cols-2 gap-2 shrink-0">
-          <button onClick={() => onReject(t.id)} className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 transition-colors">
-            <XCircle size={14} /> Reject
+          <button onClick={() => onStatusUpdate(t.id, 'rejected')} disabled={updating}
+            className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 transition-colors disabled:opacity-50">
+            {updating ? <Loader2 size={13} className="animate-spin" /> : <XCircle size={14} />} Reject
           </button>
-          <button onClick={() => onApprove(t.id)} className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white text-xs font-semibold transition-colors">
-            <CheckCircle2 size={14} /> Approve
+          <button onClick={() => onStatusUpdate(t.id, 'approved')} disabled={updating}
+            className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white text-xs font-semibold transition-colors disabled:opacity-50">
+            {updating ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={14} />} Approve
+          </button>
+        </div>
+      )}
+      {t.status === 'approved' && (
+        <div className="px-5 py-4 border-t border-gray-100 shrink-0">
+          <button onClick={() => onStatusUpdate(t.id, 'in-transit')} disabled={updating}
+            className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold transition-colors disabled:opacity-50">
+            {updating ? <Loader2 size={13} className="animate-spin" /> : <Truck size={14} />} Mark In Transit
+          </button>
+        </div>
+      )}
+      {t.status === 'in-transit' && (
+        <div className="px-5 py-4 border-t border-gray-100 shrink-0">
+          <button onClick={() => onStatusUpdate(t.id, 'completed')} disabled={updating}
+            className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold transition-colors disabled:opacity-50">
+            {updating ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={14} />} Mark Completed
           </button>
         </div>
       )}

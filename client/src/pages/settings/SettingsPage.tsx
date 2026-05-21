@@ -1,26 +1,21 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   Store, Users, Monitor, ShieldCheck, Bell,
   Receipt, Save, Trash2, Plus, Check,
-  Eye, EyeOff, ToggleLeft, ToggleRight,
+  Eye, EyeOff, ToggleLeft, ToggleRight, Loader2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import api from '@/lib/api'
 
 type Section = 'business' | 'users' | 'terminal' | 'security' | 'notifications'
 
-type Role = 'Admin' | 'Manager' | 'Cashier'
-interface StaffUser { id: string; name: string; email: string; role: Role; active: boolean }
-
-const INITIAL_USERS: StaffUser[] = [
-  { id: '1', name: 'John Doe',   email: 'john@intmax.com',  role: 'Admin',   active: true  },
-  { id: '2', name: 'Jane Smith', email: 'jane@intmax.com',  role: 'Manager', active: true  },
-  { id: '3', name: 'Mike Ross',  email: 'mike@intmax.com',  role: 'Cashier', active: false },
-]
+type Role = 'admin' | 'manager' | 'cashier'
+interface StaffUser { id: string; username: string; email: string; role: Role; isActive: boolean }
 
 const ROLE_COLORS: Record<Role, string> = {
-  Admin:   'bg-purple-50 text-purple-700',
-  Manager: 'bg-blue-50   text-blue-700',
-  Cashier: 'bg-gray-100  text-gray-600',
+  admin:   'bg-purple-50 text-purple-700',
+  manager: 'bg-blue-50   text-blue-700',
+  cashier: 'bg-gray-100  text-gray-600',
 }
 
 const inputCls = 'w-full px-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none transition'
@@ -182,21 +177,51 @@ function BusinessSection() {
 
 // ─── Users Section ────────────────────────────────────────────────────────────
 function UsersSection() {
-  const [users, setUsers]     = useState<StaffUser[]>(INITIAL_USERS)
+  const [users, setUsers]     = useState<StaffUser[]>([])
+  const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showPw, setShowPw]   = useState(false)
-  const [form, setForm]       = useState({ name: '', email: '', role: 'Cashier' as Role, password: '' })
+  const [saving, setSaving]   = useState(false)
+  const [form, setForm]       = useState({ username: '', email: '', role: 'cashier' as Role, password: '' })
 
-  const toggleActive = (id: string) =>
-    setUsers(u => u.map(x => x.id === id ? { ...x, active: !x.active } : x))
+  const fetchUsers = useCallback(async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/users')
+      setUsers(data)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
-  const deleteUser = (id: string) => setUsers(u => u.filter(x => x.id !== id))
+  useEffect(() => { fetchUsers() }, [fetchUsers])
 
-  const addUser = () => {
-    if (!form.name || !form.email) return
-    setUsers(u => [...u, { id: String(Date.now()), ...form, active: true }])
-    setForm({ name: '', email: '', role: 'Cashier', password: '' })
-    setShowAdd(false)
+  const toggleActive = async (u: StaffUser) => {
+    try {
+      await api.put(`/users/${u.id}`, { isActive: !u.isActive })
+      await fetchUsers()
+    } catch (err) { console.error(err) }
+  }
+
+  const deleteUser = async (id: string) => {
+    try {
+      await api.delete(`/users/${id}`)
+      await fetchUsers()
+    } catch (err) { console.error(err) }
+  }
+
+  const addUser = async () => {
+    if (!form.username || !form.email || !form.password) return
+    setSaving(true)
+    try {
+      await api.post('/auth/register', form)
+      setForm({ username: '', email: '', role: 'cashier', password: '' })
+      setShowAdd(false)
+      await fetchUsers()
+    } catch (err) { console.error(err) }
+    finally { setSaving(false) }
   }
 
   return (
@@ -215,15 +240,17 @@ function UsersSection() {
         <Card>
           <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">New User</p>
           <div className="grid grid-cols-2 gap-3 mb-3">
-            <Field label="Full Name">
-              <input type="text" placeholder="Juan dela Cruz" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={inputCls} />
+            <Field label="Username">
+              <input type="text" placeholder="johndoe" value={form.username} onChange={e => setForm(f => ({ ...f, username: e.target.value }))} className={inputCls} />
             </Field>
             <Field label="Email">
               <input type="email" placeholder="user@intmax.com" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} className={inputCls} />
             </Field>
             <Field label="Role">
               <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value as Role }))} className={inputCls}>
-                <option>Admin</option><option>Manager</option><option>Cashier</option>
+                <option value="admin">Admin</option>
+                <option value="manager">Manager</option>
+                <option value="cashier">Cashier</option>
               </select>
             </Field>
             <Field label="Password">
@@ -237,54 +264,60 @@ function UsersSection() {
           </div>
           <div className="flex gap-2 justify-end">
             <button onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Cancel</button>
-            <button onClick={addUser} className="px-4 py-2 rounded-lg bg-[var(--sf-orange)] text-white text-sm font-semibold hover:bg-[#d95316] transition-colors flex items-center gap-1.5">
-              <Check size={14} /> Add User
+            <button onClick={addUser} disabled={saving} className="px-4 py-2 rounded-lg bg-[var(--sf-orange)] text-white text-sm font-semibold hover:bg-[#d95316] transition-colors flex items-center gap-1.5 disabled:opacity-60">
+              {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Add User
             </button>
           </div>
         </Card>
       )}
 
       <Card className="p-0 overflow-hidden">
-        <table className="w-full text-left">
-          <thead className="bg-gray-50 border-b border-gray-100">
-            <tr>
-              {['Employee', 'Role', 'Status', ''].map(h => (
-                <th key={h} className="px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50">
-            {users.map(u => (
-              <tr key={u.id} className="group hover:bg-gray-50/60 transition-colors">
-                <td className="px-5 py-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-[var(--sf-blue)] text-white flex items-center justify-center text-xs font-bold shrink-0">{u.name[0]}</div>
-                    <div>
-                      <p className="text-sm font-semibold text-[var(--sf-text)]">{u.name}</p>
-                      <p className="text-xs text-gray-400">{u.email}</p>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-5 py-4">
-                  <span className={cn('text-xs font-bold px-2.5 py-1 rounded-full', ROLE_COLORS[u.role])}>{u.role}</span>
-                </td>
-                <td className="px-5 py-4">
-                  <button onClick={() => toggleActive(u.id)} className="flex items-center gap-2 text-xs font-semibold">
-                    {u.active
-                      ? <><ToggleRight size={20} className="text-green-500" /><span className="text-green-600">Active</span></>
-                      : <><ToggleLeft  size={20} className="text-gray-400"  /><span className="text-gray-400">Inactive</span></>
-                    }
-                  </button>
-                </td>
-                <td className="px-5 py-4">
-                  <button onClick={() => deleteUser(u.id)} className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-all">
-                    <Trash2 size={14} />
-                  </button>
-                </td>
+        {loading ? (
+          <div className="py-12 flex items-center justify-center gap-3 text-gray-400">
+            <Loader2 size={20} className="animate-spin" /><span className="text-sm">Loading users…</span>
+          </div>
+        ) : (
+          <table className="w-full text-left">
+            <thead className="bg-gray-50 border-b border-gray-100">
+              <tr>
+                {['Employee', 'Role', 'Status', ''].map(h => (
+                  <th key={h} className="px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest">{h}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-gray-50">
+              {users.map(u => (
+                <tr key={u.id} className="group hover:bg-gray-50/60 transition-colors">
+                  <td className="px-5 py-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-[var(--sf-blue)] text-white flex items-center justify-center text-xs font-bold shrink-0">{u.username[0].toUpperCase()}</div>
+                      <div>
+                        <p className="text-sm font-semibold text-[var(--sf-text)]">{u.username}</p>
+                        <p className="text-xs text-gray-400">{u.email}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-5 py-4">
+                    <span className={cn('text-xs font-bold px-2.5 py-1 rounded-full capitalize', ROLE_COLORS[u.role])}>{u.role}</span>
+                  </td>
+                  <td className="px-5 py-4">
+                    <button onClick={() => toggleActive(u)} className="flex items-center gap-2 text-xs font-semibold">
+                      {u.isActive
+                        ? <><ToggleRight size={20} className="text-green-500" /><span className="text-green-600">Active</span></>
+                        : <><ToggleLeft  size={20} className="text-gray-400"  /><span className="text-gray-400">Inactive</span></>
+                      }
+                    </button>
+                  </td>
+                  <td className="px-5 py-4">
+                    <button onClick={() => deleteUser(u.id)} className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-all">
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </Card>
     </div>
   )

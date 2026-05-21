@@ -1,8 +1,8 @@
 import { create } from 'zustand'
-import type { Product, OrderItem } from '@/types'
+import type { Product, CartItem } from '@/types'
 
 interface CartStore {
-  items: OrderItem[]
+  items: CartItem[]
   discount: number
   addItem: (product: Product) => void
   removeItem: (productId: string) => void

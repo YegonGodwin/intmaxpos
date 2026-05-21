@@ -7,16 +7,16 @@ import {
 } from 'lucide-react'
 import { useAuthStore, ROLE_HOME, type UserRole } from '@/store/authStore'
 import { cn } from '@/lib/utils'
+import api from '@/lib/api'
 
 type Role = UserRole
 
 const ROLES: { id: Role; label: string; desc: string; icon: LucideIcon }[] = [
-  { id: 'admin',   label: 'Administrator', desc: 'Full system access',    icon: ShieldCheck },
-  { id: 'manager', label: 'Store Manager', desc: 'Branch operations',     icon: Store       },
-  { id: 'cashier', label: 'Sales Attendant',desc: 'POS & transactions',   icon: UserCircle  },
+  { id: 'admin',   label: 'Administrator',  desc: 'Full system access',  icon: ShieldCheck },
+  { id: 'manager', label: 'Store Manager',  desc: 'Branch operations',   icon: Store       },
+  { id: 'cashier', label: 'Sales Attendant',desc: 'POS & transactions',  icon: UserCircle  },
 ]
 
-// Brand panel feature highlights
 const FEATURES = [
   'Real-time inventory tracking',
   'Multi-branch stock management',
@@ -27,20 +27,27 @@ const FEATURES = [
 export default function LoginPage() {
   const [email, setEmail]               = useState('')
   const [password, setPassword]         = useState('')
-  const [role, setRole]                 = useState<Role>('cashier')
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading]       = useState(false)
+  const [error, setError]               = useState('')
   const navigate  = useNavigate()
   const { login } = useAuthStore()
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
+    setError('')
     setIsLoading(true)
-    setTimeout(() => {
-      login({ id: String(Date.now()), name: email.split('@')[0] || role, email, role })
-      setIsLoading(false)
+    try {
+      const { data } = await api.post('/auth/login', { email, password })
+      const role = data.role as UserRole
+      login({ id: data.id, name: data.username, email: data.email, role }, data.token)
       navigate(ROLE_HOME[role], { replace: true })
-    }, 1000)
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      setError(msg ?? 'Invalid email or password')
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -113,34 +120,26 @@ export default function LoginPage() {
 
           <form onSubmit={handleLogin} className="space-y-5">
 
-            {/* Role selector */}
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Access Level</label>
-              <div className="grid grid-cols-3 gap-2">
-                {ROLES.map(r => {
-                  const Icon = r.icon
-                  const active = role === r.id
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setRole(r.id)}
-                      className={cn(
-                        'flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border-2 transition-all text-center',
-                        active
-                          ? 'border-[var(--sf-orange)] bg-orange-50'
-                          : 'border-gray-200 bg-white hover:border-gray-300'
-                      )}
-                    >
-                      <Icon size={18} className={active ? 'text-[var(--sf-orange)]' : 'text-gray-400'} />
-                      <span className={cn('text-[10px] font-bold leading-tight', active ? 'text-[var(--sf-orange)]' : 'text-gray-400')}>
-                        {r.label}
-                      </span>
-                    </button>
-                  )
-                })}
+            {/* Error message */}
+            {error && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-xl">
+                {error}
               </div>
+            )}
+
+            {/* Role info (display only — determined by backend) */}
+            <div className="flex gap-2 p-3 bg-blue-50 border border-blue-100 rounded-xl">
+              {ROLES.map(r => {
+                const Icon = r.icon
+                return (
+                  <div key={r.id} className="flex-1 flex flex-col items-center gap-1 py-2 rounded-lg bg-white/60 text-center">
+                    <Icon size={16} className="text-[var(--sf-blue)]" />
+                    <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider leading-tight">{r.label}</span>
+                  </div>
+                )
+              })}
             </div>
+            <p className="text-[11px] text-gray-400 -mt-2 text-center">Your role is determined by your account credentials</p>
 
             {/* Email */}
             <div className="space-y-1.5">

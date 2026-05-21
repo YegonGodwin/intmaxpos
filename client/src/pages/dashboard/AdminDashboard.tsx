@@ -1,54 +1,96 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  TrendingUp, ShoppingBag, Users, Package,
-  ArrowUpRight, ArrowDownRight, ArrowLeftRight,
-  AlertTriangle, CheckCircle2, Clock, BarChart2,
-  ShoppingCart, Truck,
+  TrendingUp, ShoppingBag, Users, AlertTriangle,
+  ArrowUpRight, ArrowLeftRight, Truck,
+  BarChart2, ShoppingCart, Loader2, Package,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
+import api from '@/lib/api'
 
-// ─── Mock data ────────────────────────────────────────────────────────────────
-const KPI = [
-  { label: "Today's Revenue",  value: formatCurrency(48250),  change: '+14.2%', up: true,  icon: TrendingUp,  bg: 'bg-blue-50',   color: 'text-blue-600'   },
-  { label: 'Orders Today',     value: '312',                  change: '+8.5%',  up: true,  icon: ShoppingBag, bg: 'bg-orange-50', color: 'text-orange-600' },
-  { label: 'Active Customers', value: '1,284',                change: '+3.1%',  up: true,  icon: Users,       bg: 'bg-green-50',  color: 'text-green-600'  },
-  { label: 'Low Stock Items',  value: '7',                    change: '+2',     up: false, icon: AlertTriangle,bg: 'bg-red-50',   color: 'text-red-500'    },
-]
-
-const TOP_CASHIERS = [
-  { name: 'Jane Smith',   sales: 18450, orders: 142, avatar: 'J' },
-  { name: 'John Doe',     sales: 15200, orders: 118, avatar: 'J' },
-  { name: 'Mike Ross',    sales: 9800,  orders: 76,  avatar: 'M' },
-  { name: 'Ana Cruz',     sales: 4800,  orders: 52,  avatar: 'A' },
-]
-
-const RECENT_ACTIVITY = [
-  { type: 'sale',     label: 'New transaction TRX-9821',         time: '2 min ago',  amount: 1250.50,  positive: true  },
-  { type: 'transfer', label: 'Stock transfer TRF-0043 approved', time: '15 min ago', amount: null,     positive: true  },
-  { type: 'alert',    label: 'Organic Eggs out of stock',        time: '32 min ago', amount: null,     positive: false },
-  { type: 'sale',     label: 'Refund issued TRX-9819',           time: '1 hr ago',   amount: -890,     positive: false },
-  { type: 'user',     label: 'New customer registered',          time: '2 hr ago',   amount: null,     positive: true  },
-]
-
-const BRANCH_PERF = [
-  { name: 'Main Warehouse',       revenue: 22400, pct: 100 },
-  { name: 'Branch 01 - Makati',   revenue: 14800, pct: 66  },
-  { name: 'Branch 02 - BGC',      revenue: 11050, pct: 49  },
-  { name: 'Branch 03 - QC',       revenue: 8200,  pct: 37  },
-]
-
-const PENDING_TRANSFERS = 3
-const PENDING_POS       = 2
+interface DashData {
+  revenue:          number
+  orderCount:       number
+  customerCount:    number
+  lowStockCount:    number
+  pendingTransfers: number
+  pendingPOs:       number
+  recentSales:      { id: string; totalAmount: number; createdAt: string; User?: { username: string } }[]
+  topProducts:      { productId: string; totalSold: string; totalRevenue: string; Product: { name: string } }[]
+  lowStockItems:    { id: string; name: string; sku: string; stockQuantity: number }[]
+}
 
 export default function AdminDashboard() {
   const navigate = useNavigate()
-  const hour = new Date().getHours()
+  const [data, setData]       = useState<DashData | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  const hour     = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    Promise.all([
+      api.get('/reports/summary',      { params: { startDate: today, endDate: today } }),
+      api.get('/customers',            { params: { limit: 1 } }),
+      api.get('/reports/low-stock'),
+      api.get('/stock-transfers',      { params: { status: 'pending' } }),
+      api.get('/suppliers/purchase-orders'),
+      api.get('/sales',                { params: { limit: 5 } }),
+      api.get('/reports/top-products', { params: { limit: 5 } }),
+    ])
+      .then(([sumRes, custRes, lowRes, tfrRes, poRes, salesRes, topRes]) => {
+        setData({
+          revenue:          Number(sumRes.data.totalRevenue ?? 0),
+          orderCount:       Number(sumRes.data.totalSalesCount ?? 0),
+          customerCount:    custRes.data.total,
+          lowStockCount:    lowRes.data.length,
+          pendingTransfers: tfrRes.data.length,
+          pendingPOs:       poRes.data.filter((p: { status: string }) => p.status === 'sent' || p.status === 'partial').length,
+          recentSales:      salesRes.data.sales,
+          topProducts:      topRes.data,
+          lowStockItems:    lowRes.data.slice(0, 5),
+        })
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [])
+
+  if (loading) {
+    return (
+      <div className="h-full flex items-center justify-center gap-3 text-gray-400">
+        <Loader2 size={28} className="animate-spin" />
+        <span className="text-sm">Loading dashboard…</span>
+      </div>
+    )
+  }
+
+  if (!data) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center gap-3 text-gray-400">
+        <AlertTriangle size={32} strokeWidth={1.2} className="text-amber-400" />
+        <p className="text-sm font-semibold">Could not load dashboard data</p>
+        <p className="text-xs text-gray-400">Make sure the server is running and you are logged in</p>
+        <button onClick={() => window.location.reload()} className="mt-2 px-4 py-2 bg-[var(--sf-blue)] text-white text-xs font-semibold rounded-xl hover:bg-[#1a1e4a] transition-colors">
+          Retry
+        </button>
+      </div>
+    )
+  }
+
+  const d = data
+
+  const kpis = [
+    { label: "Today's Revenue",  value: formatCurrency(d.revenue),      icon: TrendingUp,   bg: 'bg-blue-50',   color: 'text-blue-600'   },
+    { label: 'Orders Today',     value: String(d.orderCount),           icon: ShoppingBag,  bg: 'bg-orange-50', color: 'text-orange-600' },
+    { label: 'Total Customers',  value: d.customerCount.toLocaleString(),icon: Users,        bg: 'bg-green-50',  color: 'text-green-600'  },
+    { label: 'Low Stock Items',  value: String(d.lowStockCount),        icon: AlertTriangle, bg: 'bg-red-50',   color: 'text-red-500'    },
+  ]
 
   return (
     <div className="space-y-6">
 
-      {/* ── Greeting ──────────────────────────────────────────────────── */}
+      {/* Greeting */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-black text-[var(--sf-text)]">{greeting}, Admin 👋</h1>
@@ -64,17 +106,12 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* ── KPI cards ─────────────────────────────────────────────────── */}
+      {/* KPI cards */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {KPI.map(k => (
+        {kpis.map(k => (
           <div key={k.label} className="bg-white rounded-xl px-5 py-4 border border-gray-100 flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center', k.bg)}>
-                <k.icon size={20} className={k.color} />
-              </div>
-              <span className={cn('flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full', k.up ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600')}>
-                {k.up ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}{k.change}
-              </span>
+            <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center', k.bg)}>
+              <k.icon size={20} className={k.color} />
             </div>
             <div>
               <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">{k.label}</p>
@@ -84,30 +121,30 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      {/* ── Action alerts ─────────────────────────────────────────────── */}
-      {(PENDING_TRANSFERS > 0 || PENDING_POS > 0) && (
+      {/* Action alerts */}
+      {(d.pendingTransfers > 0 || d.pendingPOs > 0) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {PENDING_TRANSFERS > 0 && (
+          {d.pendingTransfers > 0 && (
             <button onClick={() => navigate('/stock-transfer')}
               className="flex items-center gap-4 bg-amber-50 border border-amber-200 rounded-xl px-5 py-4 hover:bg-amber-100 transition-colors text-left group">
               <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
                 <ArrowLeftRight size={18} className="text-amber-600" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-amber-800">{PENDING_TRANSFERS} transfers awaiting approval</p>
+                <p className="text-sm font-bold text-amber-800">{d.pendingTransfers} transfer{d.pendingTransfers !== 1 ? 's' : ''} awaiting approval</p>
                 <p className="text-xs text-amber-600">Click to review and approve</p>
               </div>
               <ArrowUpRight size={16} className="text-amber-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
             </button>
           )}
-          {PENDING_POS > 0 && (
+          {d.pendingPOs > 0 && (
             <button onClick={() => navigate('/suppliers')}
               className="flex items-center gap-4 bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 hover:bg-blue-100 transition-colors text-left group">
               <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center shrink-0">
                 <Truck size={18} className="text-blue-600" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-blue-800">{PENDING_POS} purchase orders pending delivery</p>
+                <p className="text-sm font-bold text-blue-800">{d.pendingPOs} purchase order{d.pendingPOs !== 1 ? 's' : ''} pending delivery</p>
                 <p className="text-xs text-blue-600">Click to track deliveries</p>
               </div>
               <ArrowUpRight size={16} className="text-blue-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
@@ -116,97 +153,118 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* ── Main grid ─────────────────────────────────────────────────── */}
+      {/* Main grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
 
-        {/* Branch performance */}
+        {/* Top products */}
         <div className="xl:col-span-2 bg-white rounded-xl border border-gray-100 p-5">
           <div className="flex items-center justify-between mb-5">
-            <h3 className="font-bold text-[var(--sf-text)]">Branch Performance</h3>
+            <h3 className="font-bold text-[var(--sf-text)]">Top Selling Products</h3>
             <span className="text-xs text-gray-400">Today</span>
           </div>
-          <div className="space-y-4">
-            {BRANCH_PERF.map((b, i) => (
-              <div key={b.name}>
-                <div className="flex justify-between items-center mb-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-md bg-[var(--sf-blue)]/10 text-[var(--sf-blue)] text-[10px] font-black flex items-center justify-center">{i + 1}</span>
-                    <span className="text-sm font-semibold text-[var(--sf-text)]">{b.name}</span>
+          {d.topProducts.length === 0 ? (
+            <div className="py-8 flex flex-col items-center text-gray-300 gap-2">
+              <Package size={32} strokeWidth={1.2} />
+              <p className="text-sm">No sales data yet</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {d.topProducts.map((p, i) => {
+                const maxUnits = Number(d.topProducts[0].totalSold)
+                return (
+                  <div key={p.productId}>
+                    <div className="flex justify-between items-center mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-md bg-[var(--sf-blue)]/10 text-[var(--sf-blue)] text-[10px] font-black flex items-center justify-center">{i + 1}</span>
+                        <span className="text-sm font-semibold text-[var(--sf-text)]">{p.Product?.name ?? p.productId}</span>
+                      </div>
+                      <span className="text-sm font-bold text-[var(--sf-text)]">{formatCurrency(Number(p.totalRevenue))}</span>
+                    </div>
+                    <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                      <div className="h-full rounded-full transition-all duration-700"
+                        style={{ width: `${(Number(p.totalSold) / maxUnits) * 100}%`, background: i === 0 ? 'var(--sf-orange)' : 'var(--sf-blue)' }} />
+                    </div>
                   </div>
-                  <span className="text-sm font-bold text-[var(--sf-text)]">{formatCurrency(b.revenue)}</span>
-                </div>
-                <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-700"
-                    style={{ width: `${b.pct}%`, background: i === 0 ? 'var(--sf-orange)' : 'var(--sf-blue)' }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+                )
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Top cashiers */}
+        {/* Recent sales */}
         <div className="bg-white rounded-xl border border-gray-100 p-5">
-          <h3 className="font-bold text-[var(--sf-text)] mb-5">Top Cashiers Today</h3>
-          <div className="space-y-3">
-            {TOP_CASHIERS.map((c, i) => (
-              <div key={c.name} className="flex items-center gap-3">
-                <span className="text-xs font-black text-gray-300 w-4">{i + 1}</span>
-                <div className="w-8 h-8 rounded-lg bg-[var(--sf-blue)] text-white flex items-center justify-center text-xs font-bold shrink-0">
-                  {c.avatar}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-[var(--sf-text)] truncate">{c.name}</p>
-                  <p className="text-[10px] text-gray-400">{c.orders} orders</p>
-                </div>
-                <span className="text-sm font-bold text-[var(--sf-orange)] shrink-0">{formatCurrency(c.sales)}</span>
-              </div>
-            ))}
+          <div className="flex items-center justify-between mb-5">
+            <h3 className="font-bold text-[var(--sf-text)]">Recent Transactions</h3>
+            <button onClick={() => navigate('/orders')} className="text-xs text-[var(--sf-orange)] font-semibold hover:underline flex items-center gap-1">
+              View all <ArrowUpRight size={12} />
+            </button>
           </div>
+          {d.recentSales.length === 0 ? (
+            <div className="py-8 flex flex-col items-center text-gray-300 gap-2">
+              <ShoppingBag size={32} strokeWidth={1.2} />
+              <p className="text-sm">No transactions yet</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {d.recentSales.map(s => (
+                <div key={s.id} className="flex items-center gap-3 py-1">
+                  <div className="w-8 h-8 rounded-lg bg-green-50 flex items-center justify-center shrink-0">
+                    <ShoppingBag size={14} className="text-green-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-[var(--sf-text)] truncate">#{s.id.slice(-8).toUpperCase()}</p>
+                    <p className="text-[10px] text-gray-400">{s.User?.username ?? '—'}</p>
+                  </div>
+                  <span className="text-xs font-bold text-[var(--sf-text)] shrink-0">{formatCurrency(Number(s.totalAmount))}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* ── Bottom row ────────────────────────────────────────────────── */}
+      {/* Low stock + quick actions */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
 
-        {/* Recent activity */}
-        <div className="bg-white rounded-xl border border-gray-100 p-5">
-          <h3 className="font-bold text-[var(--sf-text)] mb-4">Recent Activity</h3>
-          <div className="space-y-3">
-            {RECENT_ACTIVITY.map((a, i) => (
-              <div key={i} className="flex items-center gap-3 py-1">
-                <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', a.positive ? 'bg-green-50' : 'bg-red-50')}>
-                  {a.type === 'sale'     && <ShoppingBag size={14} className={a.positive ? 'text-green-600' : 'text-red-500'} />}
-                  {a.type === 'transfer' && <ArrowLeftRight size={14} className="text-green-600" />}
-                  {a.type === 'alert'    && <AlertTriangle size={14} className="text-red-500" />}
-                  {a.type === 'user'     && <Users size={14} className="text-green-600" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-[var(--sf-text)] truncate">{a.label}</p>
-                  <p className="text-[10px] text-gray-400">{a.time}</p>
-                </div>
-                {a.amount !== null && (
-                  <span className={cn('text-xs font-bold shrink-0', a.amount > 0 ? 'text-[var(--sf-text)]' : 'text-red-500')}>
-                    {a.amount > 0 ? '+' : ''}{formatCurrency(a.amount)}
-                  </span>
-                )}
+        {/* Low stock */}
+        {d.lowStockItems.length > 0 && (
+          <div className="bg-white rounded-xl border border-gray-100 p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={16} className="text-red-500" />
+                <h3 className="font-bold text-[var(--sf-text)]">Stock Alerts</h3>
               </div>
-            ))}
+              <button onClick={() => navigate('/inventory')} className="text-xs text-[var(--sf-orange)] font-semibold hover:underline flex items-center gap-1">
+                Manage <ArrowUpRight size={12} />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {d.lowStockItems.map(p => (
+                <div key={p.id} className={cn('rounded-xl p-3 border', p.stockQuantity === 0 ? 'bg-red-50 border-red-100' : 'bg-amber-50 border-amber-100')}>
+                  <p className={cn('text-[10px] font-bold uppercase tracking-wider mb-1', p.stockQuantity === 0 ? 'text-red-500' : 'text-amber-600')}>
+                    {p.stockQuantity === 0 ? 'Out of Stock' : 'Low Stock'}
+                  </p>
+                  <p className="text-sm font-semibold text-[var(--sf-text)] leading-tight truncate">{p.name}</p>
+                  <p className={cn('text-lg font-black mt-1', p.stockQuantity === 0 ? 'text-red-500' : 'text-amber-600')}>
+                    {p.stockQuantity} <span className="text-xs font-medium">units</span>
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Quick actions */}
         <div className="bg-white rounded-xl border border-gray-100 p-5">
           <h3 className="font-bold text-[var(--sf-text)] mb-4">Quick Actions</h3>
           <div className="grid grid-cols-2 gap-3">
             {[
-              { label: 'Open POS',        icon: ShoppingCart,  to: '/pos',            bg: 'bg-orange-50', color: 'text-[var(--sf-orange)]' },
-              { label: 'View Orders',     icon: ShoppingBag,   to: '/orders',         bg: 'bg-blue-50',   color: 'text-blue-600'           },
-              { label: 'Inventory',       icon: Package,       to: '/inventory',      bg: 'bg-purple-50', color: 'text-purple-600'         },
-              { label: 'Stock Transfer',  icon: ArrowLeftRight,to: '/stock-transfer', bg: 'bg-amber-50',  color: 'text-amber-600'          },
-              { label: 'Customers',       icon: Users,         to: '/customers',      bg: 'bg-green-50',  color: 'text-green-600'          },
-              { label: 'Suppliers',       icon: Truck,         to: '/suppliers',      bg: 'bg-red-50',    color: 'text-red-500'            },
+              { label: 'Open POS',       icon: ShoppingCart,   to: '/pos',            bg: 'bg-orange-50', color: 'text-[var(--sf-orange)]' },
+              { label: 'View Orders',    icon: ShoppingBag,    to: '/orders',         bg: 'bg-blue-50',   color: 'text-blue-600'           },
+              { label: 'Inventory',      icon: Package,        to: '/inventory',      bg: 'bg-purple-50', color: 'text-purple-600'         },
+              { label: 'Stock Transfer', icon: ArrowLeftRight, to: '/stock-transfer', bg: 'bg-amber-50',  color: 'text-amber-600'          },
+              { label: 'Customers',      icon: Users,          to: '/customers',      bg: 'bg-green-50',  color: 'text-green-600'          },
+              { label: 'Suppliers',      icon: Truck,          to: '/suppliers',      bg: 'bg-red-50',    color: 'text-red-500'            },
             ].map(q => (
               <button key={q.label} onClick={() => navigate(q.to)}
                 className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 hover:border-gray-200 hover:bg-gray-50 transition-colors text-left group">

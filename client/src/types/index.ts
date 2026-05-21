@@ -1,28 +1,55 @@
+// ─── Core domain types matching backend models ────────────────────────────────
+
+export interface Category {
+  id: string
+  name: string
+}
+
 export interface Product {
   id: string
   name: string
+  sku: string
+  barcode?: string
   price: number
-  category: string
-  stock: number
-  sku?: string
+  costPrice?: number
+  stockQuantity: number
+  minStockLevel: number
+  unit: string
+  description?: string
   image?: string
+  isActive: boolean
+  categoryId?: string
+  Category?: Category
+  // legacy alias used in cart/POS
+  stock?: number
+  category?: string
 }
 
-export interface OrderItem {
-  product: Product
-  quantity: number
-  subtotal: number
-}
-
-export interface Order {
+export interface SaleItem {
   id: string
-  items: OrderItem[]
-  total: number
-  status: 'pending' | 'completed' | 'cancelled' | 'refunded'
-  paymentMethod: 'cash' | 'card' | 'gcash' | 'maya'
+  saleId: string
+  productId: string
+  quantity: number
+  unitPrice: number
+  totalPrice: number
+  Product?: Product
+}
+
+export interface Sale {
+  id: string
+  totalAmount: number
+  paymentMethod: 'cash' | 'card' | 'm-pesa' | 'other'
+  status: 'completed' | 'refunded' | 'cancelled'
+  amountTendered?: number
+  change?: number
+  notes?: string
+  userId: string
+  customerId?: string
   createdAt: string
-  cashier: string
-  customer?: string
+  updatedAt: string
+  SaleItems?: SaleItem[]
+  User?: { id: string; username: string }
+  Customer?: { id: string; name: string }
 }
 
 export interface Customer {
@@ -32,12 +59,100 @@ export interface Customer {
   phone?: string
   totalOrders: number
   totalSpent: number
+  isActive: boolean
+  createdAt: string
+  // legacy alias
   joinedAt?: string
+}
+
+export interface Supplier {
+  id: string
+  name: string
+  contact: string
+  email: string
+  phone: string
+  category: string
+  outstandingBalance: number
+  totalOrders: number
+  isActive: boolean
+  createdAt: string
+}
+
+export interface PurchaseOrderItem {
+  id: string
+  purchaseOrderId: string
+  productName: string
+  sku: string
+  quantity: number
+  unitCost: number
+  totalCost: number
+}
+
+export interface PurchaseOrder {
+  id: string
+  poNumber: string
+  supplierId: string
+  status: 'draft' | 'sent' | 'partial' | 'received' | 'cancelled'
+  totalAmount: number
+  expectedAt: string
+  notes?: string
+  createdAt: string
+  PurchaseOrderItems?: PurchaseOrderItem[]
+  Supplier?: { id: string; name: string }
+}
+
+export interface StockTransferItem {
+  id: string
+  stockTransferId: string
+  productName: string
+  sku: string
+  quantity: number
+}
+
+export interface StockTransfer {
+  id: string
+  transferNumber: string
+  fromBranch: string
+  toBranch: string
+  status: 'pending' | 'approved' | 'in-transit' | 'completed' | 'rejected'
+  requestedBy: string
+  notes?: string
+  createdAt: string
+  StockTransferItems?: StockTransferItem[]
+  Requester?: { id: string; username: string }
 }
 
 export interface User {
   id: string
-  name: string
-  role: 'admin' | 'cashier' | 'manager'
+  username: string
   email: string
+  role: 'admin' | 'manager' | 'cashier'
+  isActive: boolean
+  createdAt: string
+}
+
+// ─── Cart types (frontend only) ───────────────────────────────────────────────
+export interface CartItem {
+  product: Product
+  quantity: number
+  subtotal: number
+}
+
+// ─── API response wrappers ────────────────────────────────────────────────────
+export interface PaginatedProducts {
+  total: number
+  page: number
+  products: Product[]
+}
+
+export interface PaginatedSales {
+  total: number
+  page: number
+  sales: Sale[]
+}
+
+export interface PaginatedCustomers {
+  total: number
+  page: number
+  customers: Customer[]
 }

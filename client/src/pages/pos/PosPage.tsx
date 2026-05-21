@@ -1,58 +1,50 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
-  Search,
-  Plus,
-  Minus,
-  Trash2,
-  ShoppingBag,
-  Tag,
-  Hash,
-  ChevronDown,
-  X,
+  Search, Plus, Minus, Trash2, ShoppingBag,
+  Tag, Hash, ChevronDown, X, Loader2,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { useCartStore } from '@/store/cartStore'
 import type { Product } from '@/types'
 import PaymentModal from './PaymentModal'
+import api from '@/lib/api'
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-const MOCK_PRODUCTS: Product[] = [
-  { id: '1',  name: 'Fresh Milk 1L',        price: 155,  category: 'Dairy',       stock: 24 },
-  { id: '2',  name: 'Whole Wheat Bread',    price: 65,   category: 'Bakery',      stock: 12 },
-  { id: '3',  name: 'Organic Eggs (12pcs)', price: 210,  category: 'Dairy',       stock: 18 },
-  { id: '4',  name: 'Cooking Oil 2L',       price: 450,  category: 'Pantry',      stock: 8  },
-  { id: '5',  name: 'Arabica Coffee 500g',  price: 850,  category: 'Beverages',   stock: 15 },
-  { id: '6',  name: 'Premium Rice 5kg',     price: 320,  category: 'Pantry',      stock: 30 },
-  { id: '7',  name: 'Canned Tuna 180g',     price: 45,   category: 'Canned Goods',stock: 50 },
-  { id: '8',  name: 'Apple Juice 1.5L',     price: 125,  category: 'Beverages',   stock: 20 },
-  { id: '9',  name: 'Laundry Detergent',    price: 280,  category: 'Household',   stock: 35 },
-  { id: '10', name: 'Shampoo 200ml',        price: 175,  category: 'Personal Care',stock: 22 },
-  { id: '11', name: 'Instant Noodles x5',  price: 55,   category: 'Pantry',      stock: 60 },
-  { id: '12', name: 'Mineral Water 6L',     price: 95,   category: 'Beverages',   stock: 40 },
-]
-
-const CATEGORIES = ['All', ...Array.from(new Set(MOCK_PRODUCTS.map(p => p.category)))]
-
-// ─── Order number helper ──────────────────────────────────────────────────────
 const generateOrderNo = () => `ORD-${Date.now().toString().slice(-6)}`
 
 export default function PosPage() {
-  const [search, setSearch]           = useState('')
-  const [category, setCategory]       = useState('All')
-  const [orderNo]                     = useState(generateOrderNo)
-  const [showPayment, setShowPayment] = useState(false)
+  const [products, setProducts]           = useState<Product[]>([])
+  const [categories, setCategories]       = useState<string[]>(['All'])
+  const [loading, setLoading]             = useState(true)
+  const [search, setSearch]               = useState('')
+  const [category, setCategory]           = useState('All')
+  const [orderNo]                         = useState(generateOrderNo)
+  const [showPayment, setShowPayment]     = useState(false)
   const [discountInput, setDiscountInput] = useState('')
   const [showDiscount, setShowDiscount]   = useState(false)
 
   const { items, addItem, removeItem, updateQty, clearCart, setDiscount, discount, subtotal, tax, total } = useCartStore()
 
+  useEffect(() => {
+    api.get('/products', { params: { limit: 200 } })
+      .then(({ data }) => {
+        const prods: Product[] = data.products
+        setProducts(prods)
+        const cats = ['All', ...Array.from(new Set(prods.map(p => p.Category?.name ?? p.category ?? 'Uncategorized')))]
+        setCategories(cats)
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [])
+
   const filtered = useMemo(() =>
-    MOCK_PRODUCTS.filter(p => {
-      const matchSearch   = p.name.toLowerCase().includes(search.toLowerCase())
-      const matchCategory = category === 'All' || p.category === category
+    products.filter(p => {
+      const catName = p.Category?.name ?? p.category ?? ''
+      const matchSearch   = p.name.toLowerCase().includes(search.toLowerCase()) ||
+                            (p.sku ?? '').toLowerCase().includes(search.toLowerCase())
+      const matchCategory = category === 'All' || catName === category
       return matchSearch && matchCategory
     }),
-    [search, category]
+    [products, search, category]
   )
 
   const itemCount = items.reduce((s, i) => s + i.quantity, 0)
@@ -83,7 +75,6 @@ export default function PosPage() {
 
           {/* Toolbar */}
           <div className="px-6 pt-5 pb-4 flex flex-col gap-3">
-            {/* Search */}
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={18} />
               <input
@@ -100,9 +91,8 @@ export default function PosPage() {
               )}
             </div>
 
-            {/* Category pills */}
             <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
-              {CATEGORIES.map(cat => (
+              {categories.map(cat => (
                 <button
                   key={cat}
                   onClick={() => setCategory(cat)}
@@ -121,7 +111,12 @@ export default function PosPage() {
 
           {/* Product Grid */}
           <div className="flex-1 overflow-y-auto px-6 pb-6">
-            {filtered.length === 0 ? (
+            {loading ? (
+              <div className="h-full flex items-center justify-center text-gray-400 gap-3">
+                <Loader2 size={28} className="animate-spin" />
+                <span className="text-sm">Loading products…</span>
+              </div>
+            ) : filtered.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-3">
                 <ShoppingBag size={48} strokeWidth={1.2} />
                 <p className="text-sm">No products found</p>
@@ -129,8 +124,9 @@ export default function PosPage() {
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
                 {filtered.map(product => {
-                  const inCart = items.find(i => i.product.id === product.id)
-                  const outOfStock = product.stock === 0
+                  const inCart     = items.find(i => i.product.id === product.id)
+                  const stock      = product.stockQuantity ?? 0
+                  const outOfStock = stock === 0
                   return (
                     <button
                       key={product.id}
@@ -145,14 +141,12 @@ export default function PosPage() {
                             : 'border-transparent hover:border-[var(--sf-orange)]/40 hover:shadow-md'
                       )}
                     >
-                      {/* Cart badge */}
                       {inCart && (
                         <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-[var(--sf-orange)] text-white text-[10px] font-bold flex items-center justify-center">
                           {inCart.quantity}
                         </span>
                       )}
 
-                      {/* Product image placeholder */}
                       <div className="aspect-square bg-gray-50 rounded-xl mb-3 flex items-center justify-center text-gray-200 overflow-hidden">
                         {product.image
                           ? <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
@@ -160,16 +154,16 @@ export default function PosPage() {
                         }
                       </div>
 
-                      <p className="text-xs text-gray-400 mb-0.5">{product.category}</p>
+                      <p className="text-xs text-gray-400 mb-0.5">{product.Category?.name ?? product.category}</p>
                       <h3 className="font-semibold text-[var(--sf-text)] text-sm leading-tight line-clamp-2 mb-2">{product.name}</h3>
 
                       <div className="mt-auto flex items-center justify-between">
-                        <span className="font-bold text-[var(--sf-orange)] text-sm">{formatCurrency(product.price)}</span>
+                        <span className="font-bold text-[var(--sf-orange)] text-sm">{formatCurrency(Number(product.price))}</span>
                         <span className={cn(
                           'text-[10px] px-2 py-0.5 rounded-full font-semibold',
-                          product.stock > 10 ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-500'
+                          stock > 10 ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-500'
                         )}>
-                          {product.stock}
+                          {stock}
                         </span>
                       </div>
                     </button>
@@ -183,7 +177,6 @@ export default function PosPage() {
         {/* ── Right: Cart Panel ───────────────────────────────────────────── */}
         <aside className="w-[360px] xl:w-[400px] shrink-0 bg-white flex flex-col border-l border-gray-100">
 
-          {/* Cart header */}
           <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Hash size={16} className="text-[var(--sf-orange)]" />
@@ -206,7 +199,6 @@ export default function PosPage() {
             </div>
           </div>
 
-          {/* Cart items */}
           <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2">
             {items.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-gray-300 gap-3 select-none">
@@ -221,7 +213,7 @@ export default function PosPage() {
                 >
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-[var(--sf-text)] line-clamp-1">{item.product.name}</p>
-                    <p className="text-xs text-[var(--sf-orange)] font-medium mt-0.5">{formatCurrency(item.product.price)} each</p>
+                    <p className="text-xs text-[var(--sf-orange)] font-medium mt-0.5">{formatCurrency(Number(item.product.price))} each</p>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -255,10 +247,7 @@ export default function PosPage() {
             )}
           </div>
 
-          {/* Totals & Checkout */}
           <div className="border-t border-gray-100 px-5 py-4 space-y-4">
-
-            {/* Summary */}
             <div className="space-y-2 text-sm">
               <div className="flex justify-between text-gray-500">
                 <span>Subtotal</span>
@@ -269,7 +258,6 @@ export default function PosPage() {
                 <span className="font-medium text-[var(--sf-text)]">{formatCurrency(tax())}</span>
               </div>
 
-              {/* Discount row */}
               <div className="flex justify-between items-center">
                 <button
                   onClick={() => setShowDiscount(v => !v)}
@@ -302,7 +290,6 @@ export default function PosPage() {
               )}
             </div>
 
-            {/* Total */}
             <div className="flex items-end justify-between pt-3 border-t border-gray-100">
               <div>
                 <p className="text-[10px] uppercase tracking-widest text-gray-400 font-semibold mb-0.5">Total</p>
@@ -311,7 +298,6 @@ export default function PosPage() {
               <p className="text-xs text-gray-400 pb-1">incl. VAT</p>
             </div>
 
-            {/* Checkout button */}
             <button
               onClick={handleCheckout}
               disabled={items.length === 0}
@@ -323,10 +309,11 @@ export default function PosPage() {
         </aside>
       </div>
 
-      {/* Payment Modal */}
       {showPayment && (
         <PaymentModal
           total={total()}
+          cartItems={items}
+          discount={discount}
           onClose={() => setShowPayment(false)}
           onComplete={handlePaymentComplete}
         />
