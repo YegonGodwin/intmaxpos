@@ -1,6 +1,31 @@
 const { Product, Category } = require('../models');
 const { Op } = require('sequelize');
 
+const normalizeBarcode = (barcode) => {
+  if (barcode === undefined) return undefined;
+  if (barcode === null) return null;
+
+  const normalized = String(barcode).trim().replace(/[\s-]+/g, '');
+  return normalized || null;
+};
+
+const normalizeProductPayload = (body) => {
+  const payload = { ...body };
+  if (Object.prototype.hasOwnProperty.call(payload, 'barcode')) {
+    payload.barcode = normalizeBarcode(payload.barcode);
+  }
+  return payload;
+};
+
+const findBarcodeOwner = async (barcode, excludeId) => {
+  if (!barcode) return null;
+
+  const where = { barcode };
+  if (excludeId) where.id = { [Op.ne]: excludeId };
+
+  return Product.findOne({ where });
+};
+
 // @desc    Get all products (with optional search, category filter, pagination)
 exports.getProducts = async (req, res) => {
   try {
@@ -34,8 +59,11 @@ exports.getProducts = async (req, res) => {
 // @desc    Lookup product by barcode (used by POS scanner)
 exports.getProductByBarcode = async (req, res) => {
   try {
+    const barcode = normalizeBarcode(req.params.barcode);
+    if (!barcode) return res.status(400).json({ message: 'Barcode is required' });
+
     const product = await Product.findOne({
-      where: { barcode: req.params.barcode, isActive: true },
+      where: { barcode, isActive: true },
       include: Category
     });
     if (!product) return res.status(404).json({ message: 'Product not found' });
@@ -59,7 +87,14 @@ exports.getProduct = async (req, res) => {
 // @desc    Create product
 exports.createProduct = async (req, res) => {
   try {
-    const product = await Product.create(req.body);
+    const payload = normalizeProductPayload(req.body);
+
+    const barcodeOwner = await findBarcodeOwner(payload.barcode);
+    if (barcodeOwner) {
+      return res.status(400).json({ message: 'A product with this barcode already exists' });
+    }
+
+    const product = await Product.create(payload);
     res.status(201).json(product);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -71,8 +106,14 @@ exports.updateProduct = async (req, res) => {
   try {
     const product = await Product.findByPk(req.params.id);
     if (!product) return res.status(404).json({ message: 'Product not found' });
-    
-    await product.update(req.body);
+
+    const payload = normalizeProductPayload(req.body);
+    const barcodeOwner = await findBarcodeOwner(payload.barcode, product.id);
+    if (barcodeOwner) {
+      return res.status(400).json({ message: 'A product with this barcode already exists' });
+    }
+
+    await product.update(payload);
     res.json(product);
   } catch (error) {
     res.status(400).json({ message: error.message });

@@ -17,12 +17,12 @@ const productSchemas = {
   create: Joi.object({
     name: Joi.string().required(),
     sku: Joi.string().required(),
-    barcode: Joi.string(),
+    barcode: Joi.string().trim().max(64).allow('', null),
     price: Joi.number().positive().required(),
     costPrice: Joi.number().positive(),
     stockQuantity: Joi.number().integer().min(0),
     minStockLevel: Joi.number().integer().min(0),
-    categoryId: Joi.string().uuid().required(),
+    categoryId: Joi.string().uuid().allow('', null),
     unit: Joi.string(),
     description: Joi.string().allow(''),
     image: Joi.string().uri().allow('')
@@ -30,12 +30,12 @@ const productSchemas = {
   update: Joi.object({
     name: Joi.string(),
     sku: Joi.string(),
-    barcode: Joi.string(),
+    barcode: Joi.string().trim().max(64).allow('', null),
     price: Joi.number().positive(),
     costPrice: Joi.number().positive(),
     stockQuantity: Joi.number().integer().min(0),
     minStockLevel: Joi.number().integer().min(0),
-    categoryId: Joi.string().uuid(),
+    categoryId: Joi.string().uuid().allow('', null),
     unit: Joi.string(),
     description: Joi.string().allow(''),
     image: Joi.string().uri().allow('')

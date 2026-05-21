@@ -1,9 +1,10 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   Search, Plus, Edit2, Trash2, AlertTriangle,
-  Archive, Layers, DollarSign, X, Check, Package, Loader2,
+  Archive, Layers, DollarSign, X, Check, Package, Loader2, Barcode, Printer,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
+import { code39Svg, generateInternalBarcode, normalizeBarcode } from '@/lib/barcode'
 import type { Product, Category } from '@/types'
 import api from '@/lib/api'
 
@@ -18,13 +19,22 @@ function getStockStatus(stock: number): StockStatus {
   return 'in-stock'
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+
 const STOCK_STYLE: Record<StockStatus, { badge: string; bar: string; label: string }> = {
   'in-stock':     { badge: 'bg-green-50 text-green-700',  bar: 'bg-green-500',  label: 'In Stock'     },
   'low-stock':    { badge: 'bg-amber-50 text-amber-700',  bar: 'bg-amber-500',  label: 'Low Stock'    },
   'out-of-stock': { badge: 'bg-red-50   text-red-600',    bar: 'bg-red-400',    label: 'Out of Stock' },
 }
 
-const EMPTY_FORM = { name: '', price: '', categoryId: '', stock: '', sku: '', costPrice: '', unit: 'pcs' }
+const EMPTY_FORM = { name: '', price: '', categoryId: '', stock: '', sku: '', barcode: '', costPrice: '', unit: 'pcs' }
 type FormState = typeof EMPTY_FORM
 
 export default function ProductsPage() {
@@ -64,7 +74,8 @@ export default function ProductsPage() {
     products.filter(p => {
       const catName     = p.Category?.name ?? ''
       const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) ||
-                          (p.sku ?? '').toLowerCase().includes(search.toLowerCase())
+                          (p.sku ?? '').toLowerCase().includes(search.toLowerCase()) ||
+                          (p.barcode ?? '').toLowerCase().includes(search.toLowerCase())
       const matchCat    = catFilter === 'All' || catName === catFilter
       const matchStock  = stockFilter === 'all' || getStockStatus(p.stockQuantity) === stockFilter
       return matchSearch && matchCat && matchStock
@@ -76,6 +87,7 @@ export default function ProductsPage() {
     total:    products.length,
     lowStock: products.filter(p => getStockStatus(p.stockQuantity) === 'low-stock').length,
     outStock: products.filter(p => getStockStatus(p.stockQuantity) === 'out-of-stock').length,
+    barcoded: products.filter(p => Boolean(p.barcode)).length,
     value:    products.reduce((s, p) => s + Number(p.price) * p.stockQuantity, 0),
   }), [products])
 
@@ -89,6 +101,7 @@ export default function ProductsPage() {
       categoryId: p.categoryId ?? '',
       stock:      String(p.stockQuantity),
       sku:        p.sku ?? '',
+      barcode:    p.barcode ?? '',
       costPrice:  String(p.costPrice ?? ''),
       unit:       p.unit ?? 'pcs',
     })
@@ -103,6 +116,7 @@ export default function ProductsPage() {
     if (!form.sku.trim())                                     e.sku   = 'Required'
     if (isNaN(Number(form.price)) || Number(form.price) <= 0) e.price = 'Enter a valid price'
     if (isNaN(Number(form.stock)) || Number(form.stock) < 0)  e.stock = 'Enter a valid stock'
+    if (form.barcode && normalizeBarcode(form.barcode).length < 3) e.barcode = 'Enter at least 3 characters'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -113,6 +127,7 @@ export default function ProductsPage() {
     const payload = {
       name:          form.name.trim(),
       sku:           form.sku.trim(),
+      barcode:       normalizeBarcode(form.barcode) || null,
       price:         Number(form.price),
       stockQuantity: Number(form.stock),
       costPrice:     form.costPrice ? Number(form.costPrice) : undefined,
@@ -154,6 +169,48 @@ export default function ProductsPage() {
     setErrors(e => ({ ...e, [k]: undefined }))
   }
 
+  const generateBarcode = () => {
+    setField('barcode', generateInternalBarcode(products.map(p => p.barcode)))
+  }
+
+  const printBarcodeLabel = (product: Product) => {
+    if (!product.barcode) return
+
+    const printWindow = window.open('', 'barcode-label', 'width=420,height=520')
+    if (!printWindow) return
+    const barcodeSvg = code39Svg(product.barcode)
+
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>${escapeHtml(product.name)} barcode</title>
+          <style>
+            * { box-sizing: border-box; }
+            body { font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+            .label { width: 300px; border: 1px solid #111; border-radius: 12px; padding: 16px; text-align: center; }
+            .name { font-weight: 800; font-size: 16px; margin-bottom: 4px; }
+            .sku { color: #555; font-size: 11px; margin-bottom: 14px; }
+            .bars { display: flex; justify-content: center; margin: 0 auto 10px; }
+            .code { font-family: "Courier New", monospace; font-size: 18px; letter-spacing: 2px; }
+            .price { margin-top: 10px; font-weight: 800; font-size: 16px; }
+            @media print { body { padding: 0; } .label { border-radius: 0; } }
+          </style>
+        </head>
+        <body>
+          <div class="label">
+            <div class="name">${escapeHtml(product.name)}</div>
+            <div class="sku">SKU: ${escapeHtml(product.sku)}</div>
+            <div class="bars">${barcodeSvg}</div>
+            <div class="code">${escapeHtml(product.barcode)}</div>
+            <div class="price">${formatCurrency(Number(product.price))}</div>
+          </div>
+          <script>window.print(); window.close();</script>
+        </body>
+      </html>
+    `)
+    printWindow.document.close()
+  }
+
   return (
     <div className="space-y-5">
 
@@ -170,11 +227,12 @@ export default function ProductsPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
         {[
           { label: 'Total Products',  value: String(stats.total),        icon: Layers,        iconBg: 'bg-blue-50',  iconColor: 'text-blue-600'  },
           { label: 'Low Stock',       value: String(stats.lowStock),     icon: AlertTriangle, iconBg: 'bg-amber-50', iconColor: 'text-amber-600' },
           { label: 'Out of Stock',    value: String(stats.outStock),     icon: Archive,       iconBg: 'bg-red-50',   iconColor: 'text-red-600'   },
+          { label: 'With Barcode',    value: String(stats.barcoded),     icon: Barcode,       iconBg: 'bg-indigo-50',iconColor: 'text-indigo-600'},
           { label: 'Inventory Value', value: formatCurrency(stats.value),icon: DollarSign,    iconBg: 'bg-green-50', iconColor: 'text-green-600' },
         ].map(s => (
           <div key={s.label} className="bg-white rounded-xl px-4 py-3.5 flex items-center gap-3 border border-gray-100">
@@ -194,7 +252,7 @@ export default function ProductsPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
           <input
             type="text"
-            placeholder="Search by name or SKU…"
+            placeholder="Search by name, SKU, or barcode..."
             value={search}
             onChange={e => setSearch(e.target.value)}
             className="w-full pl-9 pr-4 py-2 bg-gray-50 rounded-lg border border-transparent focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none text-sm transition"
@@ -232,7 +290,7 @@ export default function ProductsPage() {
             <table className="w-full text-left">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
-                  {['Product', 'SKU', 'Category', 'Price', 'Stock', 'Status', ''].map(h => (
+                  {['Product', 'SKU', 'Barcode', 'Category', 'Price', 'Stock', 'Status', ''].map(h => (
                     <th key={h} className="px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -254,6 +312,13 @@ export default function ProductsPage() {
                       </td>
                       <td className="px-5 py-4">
                         <span className="text-xs font-mono text-gray-400 bg-gray-50 px-2 py-1 rounded-md">{product.sku}</span>
+                      </td>
+                      <td className="px-5 py-4">
+                        {product.barcode ? (
+                          <span className="text-xs font-mono text-[var(--sf-blue)] bg-blue-50 px-2 py-1 rounded-md">{product.barcode}</span>
+                        ) : (
+                          <span className="text-xs text-gray-300">Not assigned</span>
+                        )}
                       </td>
                       <td className="px-5 py-4">
                         <span className="text-xs font-semibold text-gray-600 bg-gray-100 px-2.5 py-1 rounded-lg">{product.Category?.name ?? '—'}</span>
@@ -278,6 +343,14 @@ export default function ProductsPage() {
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={() => printBarcodeLabel(product)}
+                            disabled={!product.barcode}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            aria-label="Print barcode label"
+                          >
+                            <Printer size={15} />
+                          </button>
                           <button onClick={() => openEdit(product)} className="p-1.5 rounded-lg text-gray-400 hover:text-[var(--sf-blue)] hover:bg-blue-50 transition-colors" aria-label="Edit product">
                             <Edit2 size={15} />
                           </button>
@@ -324,6 +397,28 @@ export default function ProductsPage() {
                   <input type="text" placeholder="pcs" value={form.unit} onChange={e => setField('unit', e.target.value)} className={inputCls(false)} />
                 </Field>
               </div>
+              <Field label="Barcode" error={errors.barcode}>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Barcode size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Scan, type, or generate"
+                      value={form.barcode}
+                      onChange={e => setField('barcode', e.target.value)}
+                      className={cn(inputCls(!!errors.barcode), 'pl-9 font-mono')}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={generateBarcode}
+                    className="px-3 py-2.5 rounded-lg border border-gray-200 text-xs font-bold text-[var(--sf-blue)] hover:bg-blue-50 hover:border-blue-100 transition-colors"
+                  >
+                    Generate
+                  </button>
+                </div>
+                <p className="text-[10px] text-gray-400">Use the manufacturer's barcode when available. Generate one for in-house labels.</p>
+              </Field>
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Selling Price (Ksh)" error={errors.price}>
                   <input type="number" min="0" placeholder="0.00" value={form.price} onChange={e => setField('price', e.target.value)} className={inputCls(!!errors.price)} />

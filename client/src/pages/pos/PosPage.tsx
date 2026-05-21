@@ -1,9 +1,10 @@
 import { useState, useMemo, useEffect } from 'react'
 import {
   Search, Plus, Minus, Trash2, ShoppingBag,
-  Tag, Hash, ChevronDown, X, Loader2,
+  Tag, Hash, ChevronDown, X, Loader2, Barcode,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
+import { normalizeBarcode } from '@/lib/barcode'
 import { useCartStore } from '@/store/cartStore'
 import type { Product } from '@/types'
 import PaymentModal from './PaymentModal'
@@ -21,6 +22,8 @@ export default function PosPage() {
   const [showPayment, setShowPayment]     = useState(false)
   const [discountInput, setDiscountInput] = useState('')
   const [showDiscount, setShowDiscount]   = useState(false)
+  const [scanning, setScanning]           = useState(false)
+  const [scanMessage, setScanMessage]     = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const { items, addItem, removeItem, updateQty, clearCart, setDiscount, discount, subtotal, tax, total } = useCartStore()
 
@@ -40,7 +43,8 @@ export default function PosPage() {
     products.filter(p => {
       const catName = p.Category?.name ?? p.category ?? ''
       const matchSearch   = p.name.toLowerCase().includes(search.toLowerCase()) ||
-                            (p.sku ?? '').toLowerCase().includes(search.toLowerCase())
+                            (p.sku ?? '').toLowerCase().includes(search.toLowerCase()) ||
+                            (p.barcode ?? '').toLowerCase().includes(search.toLowerCase())
       const matchCategory = category === 'All' || catName === category
       return matchSearch && matchCategory
     }),
@@ -53,6 +57,41 @@ export default function PosPage() {
     const val = parseFloat(discountInput)
     if (!isNaN(val) && val >= 0) setDiscount(val)
     setShowDiscount(false)
+  }
+
+  const addScannedProduct = (product: Product) => {
+    if ((product.stockQuantity ?? 0) <= 0) {
+      setScanMessage({ type: 'error', text: `${product.name} is out of stock` })
+      return
+    }
+
+    addItem(product)
+    setSearch('')
+    setCategory('All')
+    setScanMessage({ type: 'success', text: `Added ${product.name}` })
+  }
+
+  const handleScanSubmit = async () => {
+    const barcode = normalizeBarcode(search)
+    if (!barcode) return
+
+    const localMatch = products.find(p => normalizeBarcode(p.barcode ?? '') === barcode)
+    if (localMatch) {
+      addScannedProduct(localMatch)
+      return
+    }
+
+    setScanning(true)
+    setScanMessage(null)
+    try {
+      const { data } = await api.get(`/products/barcode/${encodeURIComponent(barcode)}`)
+      addScannedProduct(data)
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      setScanMessage({ type: 'error', text: msg ?? `No product found for barcode ${barcode}` })
+    } finally {
+      setScanning(false)
+    }
   }
 
   const handleCheckout = () => {
@@ -79,17 +118,37 @@ export default function PosPage() {
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={18} />
               <input
                 type="text"
-                placeholder="Search products or scan barcode…"
+                placeholder="Search products or scan barcode, then press Enter..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    handleScanSubmit()
+                  }
+                }}
                 className="w-full pl-11 pr-4 py-3 bg-white rounded-xl shadow-sm border border-transparent focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none text-sm transition"
               />
-              {search && (
+              {scanning ? (
+                <Loader2 size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--sf-orange)] animate-spin" />
+              ) : search && (
                 <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                   <X size={16} />
                 </button>
               )}
             </div>
+
+            {scanMessage && (
+              <div className={cn(
+                'flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold',
+                scanMessage.type === 'success'
+                  ? 'bg-green-50 border-green-100 text-green-700'
+                  : 'bg-red-50 border-red-100 text-red-700'
+              )}>
+                <Barcode size={14} />
+                {scanMessage.text}
+              </div>
+            )}
 
             <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
               {categories.map(cat => (
@@ -156,6 +215,9 @@ export default function PosPage() {
 
                       <p className="text-xs text-gray-400 mb-0.5">{product.Category?.name ?? product.category}</p>
                       <h3 className="font-semibold text-[var(--sf-text)] text-sm leading-tight line-clamp-2 mb-2">{product.name}</h3>
+                      {product.barcode && (
+                        <p className="text-[10px] font-mono text-gray-300 mb-2 truncate">{product.barcode}</p>
+                      )}
 
                       <div className="mt-auto flex items-center justify-between">
                         <span className="font-bold text-[var(--sf-orange)] text-sm">{formatCurrency(Number(product.price))}</span>
