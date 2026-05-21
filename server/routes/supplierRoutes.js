@@ -13,16 +13,17 @@ router.route('/')
   .get(getSuppliers)
   .post(createSupplier);
 
-router.route('/:id')
-  .get(getSupplier)
-  .put(updateSupplier)
-  .delete(deleteSupplier);
-
-// Purchase orders
+// Purchase orders must be registered before '/:id' so Express does not treat
+// "purchase-orders" as a supplier id.
 router.route('/purchase-orders')
   .get(getPurchaseOrders)
   .post(createPurchaseOrder);
 
 router.patch('/purchase-orders/:id/status', updatePurchaseOrderStatus);
+
+router.route('/:id')
+  .get(getSupplier)
+  .put(updateSupplier)
+  .delete(deleteSupplier);
 
 module.exports = router;

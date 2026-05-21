@@ -22,8 +22,9 @@ exports.getSalesSummary = async (req, res) => {
       raw: true
     });
 
-    res.json(summary[0]);
+    res.json(summary[0] || { totalRevenue: 0, totalSalesCount: 0 });
   } catch (error) {
+    console.error('getSalesSummary Error:', error);
     res.status(500).json({ message: error.message });
   }
 };
@@ -36,17 +37,19 @@ exports.getTopProducts = async (req, res) => {
     const topProducts = await SaleItem.findAll({
       attributes: [
         'productId',
-        [sequelize.fn('SUM', sequelize.col('quantity')), 'totalSold'],
-        [sequelize.fn('SUM', sequelize.col('totalPrice')), 'totalRevenue']
+        [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'totalSold'],
+        [sequelize.fn('SUM', sequelize.col('SaleItem.totalPrice')), 'totalRevenue']
       ],
       include: [{ model: Product, attributes: ['name', 'sku'] }],
-      group: ['productId', 'Product.id'],
-      order: [[sequelize.literal('totalSold'), 'DESC']],
-      limit
+      group: ['SaleItem.productId', 'Product.id'],
+      order: [[sequelize.literal('"totalSold"'), 'DESC']],
+      limit,
+      subQuery: false
     });
 
     res.json(topProducts);
   } catch (error) {
+    console.error('getTopProducts Error:', error);
     res.status(500).json({ message: error.message });
   }
 };
@@ -65,6 +68,7 @@ exports.getLowStockAlerts = async (req, res) => {
 
     res.json(products);
   } catch (error) {
+    console.error('getLowStockAlerts Error:', error);
     res.status(500).json({ message: error.message });
   }
 };
@@ -83,16 +87,17 @@ exports.getSalesTrends = async (req, res) => {
         }
       },
       attributes: [
-        [sequelize.fn('DATE', sequelize.col('createdAt')), 'date'],
+        [sequelize.fn('date_trunc', 'day', sequelize.col('createdAt')), 'date'],
         [sequelize.fn('SUM', sequelize.col('totalAmount')), 'dailyRevenue']
       ],
-      group: [sequelize.fn('DATE', sequelize.col('createdAt'))],
-      order: [[sequelize.fn('DATE', sequelize.col('createdAt')), 'ASC']],
+      group: [sequelize.fn('date_trunc', 'day', sequelize.col('createdAt'))],
+      order: [[sequelize.fn('date_trunc', 'day', sequelize.col('createdAt')), 'ASC']],
       raw: true
     });
 
     res.json(trends);
   } catch (error) {
+    console.error('getSalesTrends Error:', error);
     res.status(500).json({ message: error.message });
   }
 };

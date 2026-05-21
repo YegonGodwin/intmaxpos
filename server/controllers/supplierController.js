@@ -89,14 +89,14 @@ exports.getPurchaseOrders = async (req, res) => {
       where,
       include: [
         { model: PurchaseOrderItem },
-        { model: Supplier, attributes: ['id', 'name'] },
-        { model: User, attributes: ['id', 'username'] }
+        { model: Supplier, attributes: ['id', 'name'] }
       ],
       order: [['createdAt', 'DESC']]
     });
     res.json(orders);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('getPurchaseOrders Error:', error);
+    res.status(500).json({ message: error.message || 'Error fetching purchase orders' });
   }
 };
 

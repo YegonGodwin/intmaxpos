@@ -12,6 +12,14 @@ const PurchaseOrder = sequelize.define('PurchaseOrder', {
     unique: true,
     allowNull: false
   },
+  supplierId: {
+    type: DataTypes.UUID,
+    allowNull: false
+  },
+  userId: {
+    type: DataTypes.UUID,
+    allowNull: false
+  },
   status: {
     type: DataTypes.ENUM('draft', 'sent', 'partial', 'received', 'cancelled'),
     defaultValue: 'draft'
