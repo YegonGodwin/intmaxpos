@@ -10,7 +10,7 @@ export default function AppShell() {
   const isFullBleed = FULL_BLEED.includes(pathname)
 
   return (
-    <div className="flex min-h-screen bg-[var(--sf-bg)]">
+    <div className="flex h-screen w-screen overflow-hidden bg-[var(--sf-bg)]">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden h-screen">
         <Header />

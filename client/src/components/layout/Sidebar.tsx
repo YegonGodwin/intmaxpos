@@ -60,7 +60,7 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="w-20 lg:w-56 bg-[var(--sf-blue)] min-h-screen flex flex-col shrink-0">
+    <aside className="w-20 lg:w-56 bg-[var(--sf-blue)] h-screen flex flex-col shrink-0 overflow-hidden">
 
       {/* Logo */}
       <div className="h-20 flex items-center justify-center px-4 border-b border-white/5">
