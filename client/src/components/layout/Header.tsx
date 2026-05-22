@@ -1,5 +1,9 @@
-import { useLocation } from 'react-router-dom'
-import { Bell } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import {
+  Bell, ChevronDown, LogOut, Settings, Monitor, Clock,
+  AlertTriangle, Sparkles
+} from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 
 const PAGE_TITLES: Record<string, string> = {
@@ -20,21 +24,164 @@ const ROLE_BADGE: Record<string, { label: string; color: string }> = {
   cashier: { label: 'Sales Attendant',color: 'bg-gray-100  text-gray-600'   },
 }
 
+interface Notification {
+  id: string
+  title: string
+  message: string
+  type: 'expiry_warning' | 'expiry_alert'
+  date: string
+  read: boolean
+}
+
 export default function Header() {
+  const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { user }     = useAuthStore()
-  const title        = PAGE_TITLES[pathname] ?? 'IntMax POS'
-  const badge        = user ? ROLE_BADGE[user.role] : null
+  const { user, logout } = useAuthStore()
+  const title = PAGE_TITLES[pathname] ?? 'IntMax POS'
+  const badge = user ? ROLE_BADGE[user.role] : null
+
+  // Dropdown Open States
+  const [isNotifOpen, setIsNotifOpen] = useState(false)
+  const [isProfileOpen, setIsProfileOpen] = useState(false)
+
+  // Refs for click outside detection
+  const notifRef = useRef<HTMLDivElement>(null)
+  const profileRef = useRef<HTMLDivElement>(null)
+
+  // Global Compact Mode State
+  const [isCompact, setIsCompact] = useState(() => {
+    return localStorage.getItem('intmax-compact') === 'true'
+  })
+
+  // Overdue Contracts Notifications State (As mandated by system memories)
+  const [notifications, setNotifications] = useState<Notification[]>([
+    {
+      id: 'notif-1',
+      title: 'Contract Expiry Warning',
+      message: 'Contract with Apex Retailers (KES 450,000) expires in 7 days.',
+      type: 'expiry_warning',
+      date: 'Today, 10:30 AM',
+      read: false
+    },
+    {
+      id: 'notif-2',
+      title: 'Contract Expired Today',
+      message: 'Contract with Summit Distributors (KES 1,200,000) has expired today.',
+      type: 'expiry_alert',
+      date: 'Today, 08:15 AM',
+      read: false
+    }
+  ])
+
+  // Click outside listener
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setIsNotifOpen(false)
+      }
+      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+        setIsProfileOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Compact Mode class toggle
+  useEffect(() => {
+    localStorage.setItem('intmax-compact', String(isCompact))
+    if (isCompact) {
+      document.documentElement.classList.add('compact-mode')
+    } else {
+      document.documentElement.classList.remove('compact-mode')
+    }
+  }, [isCompact])
+
+  const handleMarkAllRead = () => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+  }
+
+  const handleToggleRead = (id: string) => {
+    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: !n.read } : n))
+  }
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
+  const unreadCount = notifications.filter(n => !n.read).length
 
   return (
     <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-6 shrink-0 sticky top-0 z-30">
       <h1 className="text-[var(--sf-text)] font-semibold text-base">{title}</h1>
 
       <div className="flex items-center gap-3">
-        <button className="p-2 rounded-lg hover:bg-gray-100 transition-colors" aria-label="Notifications">
-          <Bell size={18} className="text-gray-400" />
-        </button>
+        {/* NOTIFICATIONS DROPDOWN */}
+        <div className="relative" ref={notifRef}>
+          <button
+            onClick={() => {
+              setIsNotifOpen(prev => !prev)
+              setIsProfileOpen(false)
+            }}
+            className={`p-2 rounded-lg transition-colors relative ${isNotifOpen ? 'bg-gray-100 text-gray-800' : 'hover:bg-gray-100 text-gray-400'}`}
+            aria-label="Notifications"
+          >
+            <Bell size={18} />
+            {unreadCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-red-500 text-[10px] text-white font-bold rounded-full flex items-center justify-center animate-pulse">
+                {unreadCount}
+              </span>
+            )}
+          </button>
 
+          {isNotifOpen && (
+            <div className="absolute right-0 mt-2.5 w-80 bg-white/95 backdrop-blur-md border border-gray-100 rounded-xl shadow-xl z-50 overflow-hidden py-1 flex flex-col transition-all animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="px-4 py-2 border-b border-gray-50 flex items-center justify-between">
+                <span className="text-xs font-bold text-[var(--sf-text)]">Notifications</span>
+                {unreadCount > 0 && (
+                  <button
+                    onClick={handleMarkAllRead}
+                    className="text-[10px] font-semibold text-[var(--sf-orange)] hover:underline"
+                  >
+                    Mark all read
+                  </button>
+                )}
+              </div>
+
+              <div className="max-h-72 overflow-y-auto divide-y divide-gray-50">
+                {notifications.length === 0 ? (
+                  <div className="py-8 flex flex-col items-center justify-center text-gray-300 gap-1.5">
+                    <Bell size={24} strokeWidth={1.2} />
+                    <p className="text-xs">All caught up!</p>
+                  </div>
+                ) : (
+                  notifications.map(n => (
+                    <div
+                      key={n.id}
+                      onClick={() => handleToggleRead(n.id)}
+                      className={`p-3 flex items-start gap-2.5 hover:bg-gray-50/80 cursor-pointer transition-colors ${!n.read ? 'bg-orange-50/20' : ''}`}
+                    >
+                      <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center ${n.type === 'expiry_alert' ? 'bg-red-50 text-red-500' : 'bg-amber-50 text-amber-500'}`}>
+                        {n.type === 'expiry_alert' ? <AlertTriangle size={15} /> : <Clock size={15} />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p className={`text-xs truncate ${!n.read ? 'font-bold text-[var(--sf-text)]' : 'font-medium text-gray-600'}`}>{n.title}</p>
+                          {!n.read && <span className="w-1.5 h-1.5 bg-blue-500 rounded-full shrink-0" />}
+                        </div>
+                        <p className="text-[10px] text-gray-400 mt-0.5 leading-relaxed">{n.message}</p>
+                        <span className="text-[9px] text-gray-300 mt-1 block">{n.date}</span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* PROFILE DROPDOWN */}
         {user && (
           <div className="flex items-center gap-2.5">
             {badge && (
@@ -42,11 +189,112 @@ export default function Header() {
                 {badge.label}
               </span>
             )}
-            <div className="flex items-center gap-2 pl-2 border-l border-gray-100">
-              <div className="w-8 h-8 rounded-lg bg-[var(--sf-blue)] flex items-center justify-center text-white font-bold text-sm">
-                {user.name[0].toUpperCase()}
-              </div>
-              <span className="text-sm font-medium text-[var(--sf-text)] hidden lg:block">{user.name}</span>
+            <div className="relative" ref={profileRef}>
+              <button
+                onClick={() => {
+                  setIsProfileOpen(prev => !prev)
+                  setIsNotifOpen(false)
+                }}
+                className={`flex items-center gap-2 pl-2 border-l border-gray-100 text-left transition-colors cursor-pointer group py-1 rounded-lg ${isProfileOpen ? 'bg-gray-50' : 'hover:bg-gray-50/60'}`}
+              >
+                <div className="w-8 h-8 rounded-lg bg-[var(--sf-blue)] flex items-center justify-center text-white font-bold text-sm shrink-0">
+                  {user.name[0].toUpperCase()}
+                </div>
+                <span className="text-sm font-medium text-[var(--sf-text)] hidden lg:block">{user.name}</span>
+                <ChevronDown size={14} className={`text-gray-400 transition-transform ${isProfileOpen ? 'rotate-180' : ''} hidden lg:block`} />
+              </button>
+
+              {isProfileOpen && (
+                <div className="absolute right-0 mt-2.5 w-72 bg-white/95 backdrop-blur-md border border-gray-100 rounded-xl shadow-xl z-50 overflow-hidden py-1 transform origin-top-right transition-all animate-in fade-in slide-in-from-top-2 duration-150">
+                  {/* User Profile Info Card */}
+                  <div className="px-4 py-3 bg-gray-50/50 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[var(--sf-blue)] flex items-center justify-center text-white font-bold text-base shrink-0 shadow-sm">
+                      {user.name[0].toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[var(--sf-text)] truncate">{user.name}</p>
+                      <p className="text-[10px] text-gray-400 truncate">{user.email}</p>
+                      <span className="inline-flex text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 mt-1 uppercase tracking-wide">
+                        {ROLE_BADGE[user.role]?.label ?? user.role}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-gray-100 my-1" />
+
+                  {/* Register / Shift Status details */}
+                  <div className="px-4 py-2.5 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">POS Context</span>
+                      <div className="flex items-center gap-1 bg-green-50 px-1.5 py-0.5 rounded text-[9px] font-semibold text-green-600">
+                        <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-ping" />
+                        <span>Active Shift</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 mt-0.5">
+                      <div className="bg-gray-50/80 rounded-lg p-2 border border-gray-100 flex flex-col">
+                        <span className="text-[8px] text-gray-400 font-bold uppercase">Drawer Balance</span>
+                        <span className="text-[10px] font-extrabold text-[var(--sf-text)] mt-0.5 truncate">KES 15,240.00</span>
+                      </div>
+                      <div className="bg-gray-50/80 rounded-lg p-2 border border-gray-100 flex flex-col">
+                        <span className="text-[8px] text-gray-400 font-bold uppercase">Terminal Register</span>
+                        <span className="text-[10px] font-extrabold text-[var(--sf-text)] mt-0.5">REG-01</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[9px] text-gray-400 mt-0.5 font-medium px-0.5">
+                      <span className="flex items-center gap-1"><Monitor size={10} /> Drawer Float</span>
+                      <span>Started 08:30 AM</span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-gray-100 my-1" />
+
+                  {/* UI Density Switcher */}
+                  <div className="px-4 py-2 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded bg-orange-50 text-[var(--sf-orange)] flex items-center justify-center shrink-0">
+                        <Sparkles size={13} />
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-xs font-semibold text-[var(--sf-text)]">Compact View</span>
+                        <span className="text-[9px] text-gray-400 leading-none">Increase data density</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setIsCompact(prev => !prev)}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out outline-none ${isCompact ? 'bg-[var(--sf-orange)]' : 'bg-gray-200'}`}
+                      aria-label="Toggle compact view"
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${isCompact ? 'translate-x-4' : 'translate-x-0'}`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="border-t border-gray-100 my-1" />
+
+                  {/* Action Shortcuts */}
+                  <div className="px-1 py-0.5 flex flex-col gap-0.5">
+                    <button
+                      onClick={() => {
+                        setIsProfileOpen(false)
+                        navigate('/settings')
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-600 hover:text-[var(--sf-text)] hover:bg-gray-50 rounded-lg transition-colors text-left"
+                    >
+                      <Settings size={14} className="text-gray-400" />
+                      <span>Account Settings</span>
+                    </button>
+                    <button
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-red-500 hover:bg-red-50 rounded-lg transition-colors text-left"
+                    >
+                      <LogOut size={14} />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

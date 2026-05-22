@@ -29,3 +29,57 @@ body {
   display: flex;
   flex-direction: column;
 }
+
+/* ─── Compact Mode UI Density Overrides ───────────────────────────────────── */
+html.compact-mode {
+  font-size: 13px;
+}
+
+html.compact-mode .p-6 {
+  padding: 0.85rem !important;
+}
+
+html.compact-mode .space-y-6 {
+  gap: 0.85rem !important;
+}
+
+html.compact-mode .grid-cols-2,
+html.compact-mode .grid-cols-1 {
+  gap: 0.65rem !important;
+}
+
+html.compact-mode .gap-4 {
+  gap: 0.65rem !important;
+}
+
+html.compact-mode .gap-3 {
+  gap: 0.5rem !important;
+}
+
+html.compact-mode .px-5 {
+  padding-left: 0.85rem !important;
+  padding-right: 0.85rem !important;
+}
+
+html.compact-mode .py-4 {
+  padding-top: 0.65rem !important;
+  padding-bottom: 0.65rem !important;
+}
+
+html.compact-mode .px-5.py-4 {
+  padding: 0.65rem 0.85rem !important;
+}
+
+html.compact-mode .py-3\.5 {
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
+}
+
+html.compact-mode h1.text-2xl {
+  font-size: 1.35rem !important;
+}
+
+html.compact-mode .text-2xl {
+  font-size: 1.35rem !important;
+}
+
