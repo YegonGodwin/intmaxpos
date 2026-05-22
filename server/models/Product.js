@@ -43,7 +43,7 @@ const Product = sequelize.define('Product', {
     type: DataTypes.TEXT
   },
   image: {
-    type: DataTypes.STRING
+    type: DataTypes.TEXT
   },
   isActive: {
     type: DataTypes.BOOLEAN,

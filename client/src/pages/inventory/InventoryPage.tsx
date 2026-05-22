@@ -34,7 +34,7 @@ const STOCK_STYLE: Record<StockStatus, { badge: string; bar: string; label: stri
   'out-of-stock': { badge: 'bg-red-50   text-red-600',    bar: 'bg-red-400',    label: 'Out of Stock' },
 }
 
-const EMPTY_FORM = { name: '', price: '', categoryId: '', stock: '', sku: '', barcode: '', costPrice: '', unit: 'pcs' }
+const EMPTY_FORM = { name: '', price: '', categoryId: '', stock: '', sku: '', barcode: '', costPrice: '', unit: 'pcs', image: '' }
 type FormState = typeof EMPTY_FORM
 
 export default function ProductsPage() {
@@ -104,6 +104,7 @@ export default function ProductsPage() {
       barcode:    p.barcode ?? '',
       costPrice:  String(p.costPrice ?? ''),
       unit:       p.unit ?? 'pcs',
+      image:      p.image ?? '',
     })
     setErrors({}); setTarget(p); setModal('edit')
   }
@@ -133,6 +134,7 @@ export default function ProductsPage() {
       costPrice:     form.costPrice ? Number(form.costPrice) : undefined,
       unit:          form.unit,
       categoryId:    form.categoryId || undefined,
+      image:         form.image.trim() || null,
     }
     try {
       if (modal === 'add') {
@@ -167,6 +169,54 @@ export default function ProductsPage() {
   const setField = (k: keyof FormState, v: string) => {
     setForm(f => ({ ...f, [k]: v }))
     setErrors(e => ({ ...e, [k]: undefined }))
+  }
+
+  // ─── Product Image Handlers ──────────────────────────────────────────────────
+  const generateEmojiAvatar = (emoji: string) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 200
+    canvas.height = 200
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return ''
+
+    const gradients = [
+      ['#ffefec', '#ffd2cb'], // Red (Produce)
+      ['#ebf4ff', '#cbe2ff'], // Blue (Dairy)
+      ['#f3f0ff', '#e2d9ff'], // Purple (Beverage)
+      ['#fffaf0', '#ffe8cc'], // Orange (Bakery)
+      ['#f0fdf4', '#dcfce7'], // Green (Hygiene)
+    ]
+    const idx = emoji.charCodeAt(0) % gradients.length
+    const grad = gradients[idx]
+    const g = ctx.createLinearGradient(0, 0, 200, 200)
+    g.addColorStop(0, grad[0])
+    g.addColorStop(1, grad[1])
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 200, 200)
+
+    ctx.font = '96px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(emoji, 100, 100)
+
+    return canvas.toDataURL('image/png')
+  }
+
+  const handleSelectPreset = (emoji: string) => {
+    const dataUrl = generateEmojiAvatar(emoji)
+    if (dataUrl) setField('image', dataUrl)
+  }
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    const reader = new FileReader()
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string
+      setField('image', dataUrl)
+    }
+    reader.readAsDataURL(file)
   }
 
   const generateBarcode = () => {
@@ -304,9 +354,17 @@ export default function ProductsPage() {
                     <tr key={product.id} className="group hover:bg-gray-50/60 transition-colors">
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-[var(--sf-blue)]/8 flex items-center justify-center shrink-0">
-                            <Package size={16} className="text-[var(--sf-blue)]" />
-                          </div>
+                          {product.image ? (
+                            <img
+                              src={product.image}
+                              alt={product.name}
+                              className="w-9 h-9 rounded-xl object-cover border border-gray-100 shadow-sm shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-xl bg-[var(--sf-blue)]/5 flex items-center justify-center shrink-0 text-[var(--sf-blue)] font-bold text-xs">
+                              {product.name[0].toUpperCase()}
+                            </div>
+                          )}
                           <p className="font-semibold text-sm text-[var(--sf-text)] group-hover:text-[var(--sf-orange)] transition-colors">{product.name}</p>
                         </div>
                       </td>
@@ -380,12 +438,76 @@ export default function ProductsPage() {
       {/* Add / Edit Modal */}
       {(modal === 'add' || modal === 'edit') && (
         <ModalOverlay onClose={closeModal}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 shrink-0">
               <h2 className="font-bold text-[var(--sf-text)]">{modal === 'add' ? 'Add Product' : 'Edit Product'}</h2>
               <button onClick={closeModal} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 transition-colors"><X size={18} /></button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-4 overflow-y-auto">
+              {/* Product Image Section */}
+              <div className="flex gap-4 items-center bg-gray-50/55 p-3.5 rounded-xl border border-gray-100">
+                <div className="flex flex-col gap-1 shrink-0">
+                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Product Image</label>
+                  <label className="w-20 h-20 rounded-xl border-2 border-dashed border-gray-200 hover:border-[var(--sf-orange)] bg-white flex flex-col items-center justify-center cursor-pointer transition relative overflow-hidden group shadow-sm">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleImageUpload}
+                    />
+                    {form.image ? (
+                      <>
+                        <img src={form.image} alt="Preview" className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                          <Plus size={14} className="text-white" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setField('image', '')
+                          }}
+                          className="absolute top-1 right-1 w-4.5 h-4.5 bg-red-500 text-white rounded-full flex items-center justify-center shadow hover:bg-red-600 transition"
+                          title="Remove image"
+                        >
+                          <X size={8} />
+                        </button>
+                      </>
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-gray-400 gap-0.5 text-center">
+                        <Plus size={14} className="text-gray-300" />
+                        <span className="text-[8px] font-bold">Select File</span>
+                      </div>
+                    )}
+                  </label>
+                </div>
+
+                <div className="flex-1 flex flex-col gap-1">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Or Select Preset</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { emoji: '🍎', label: 'Produce' },
+                      { emoji: '🥛', label: 'Dairy' },
+                      { emoji: '🥤', label: 'Drinks' },
+                      { emoji: '🍞', label: 'Bakery' },
+                      { emoji: '🍿', label: 'Snacks' },
+                      { emoji: '🧼', label: 'Hygiene' },
+                    ].map(p => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => handleSelectPreset(p.emoji)}
+                        className="flex flex-col items-center justify-center py-1 px-0.5 rounded-lg border border-gray-100 hover:border-[var(--sf-orange)] hover:bg-white transition bg-gray-50 shadow-xs cursor-pointer"
+                        title={p.label}
+                      >
+                        <span className="text-sm leading-none">{p.emoji}</span>
+                        <span className="text-[7.5px] font-semibold text-gray-400 mt-0.5 truncate w-full text-center leading-none">{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
               <Field label="Product Name" error={errors.name}>
                 <input type="text" placeholder="e.g. Fresh Milk 1L" value={form.name} onChange={e => setField('name', e.target.value)} className={inputCls(!!errors.name)} />
               </Field>
@@ -439,7 +561,7 @@ export default function ProductsPage() {
                 </Field>
               </div>
             </div>
-            <div className="px-6 pb-6 flex gap-3">
+            <div className="px-6 pb-6 flex gap-3 shrink-0">
               <button onClick={closeModal} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Cancel</button>
               <button onClick={handleSave} disabled={saving} className="flex-1 py-3 rounded-xl bg-[var(--sf-orange)] hover:bg-[#d95316] text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-60">
                 {saving ? <Loader2 size={15} className="animate-spin" /> : <Check size={16} />}
