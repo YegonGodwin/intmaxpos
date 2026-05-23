@@ -78,6 +78,22 @@ export interface Supplier {
   createdAt: string
 }
 
+export interface Branch {
+  id: string
+  name: string
+  code: string
+  managerName?: string
+  phone?: string
+  email?: string
+  address?: string
+  city?: string
+  registerCount: number
+  status: 'active' | 'inactive'
+  notes?: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface PurchaseOrderItem {
   id: string
   purchaseOrderId: string

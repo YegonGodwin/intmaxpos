@@ -239,7 +239,6 @@ export default function ProductsPage() {
             body { font-family: Arial, sans-serif; margin: 0; padding: 24px; }
             .label { width: 300px; border: 1px solid #111; border-radius: 12px; padding: 16px; text-align: center; }
             .name { font-weight: 800; font-size: 16px; margin-bottom: 4px; }
-            .sku { color: #555; font-size: 11px; margin-bottom: 14px; }
             .bars { display: flex; justify-content: center; margin: 0 auto 10px; }
             .code { font-family: "Courier New", monospace; font-size: 18px; letter-spacing: 2px; }
             .price { margin-top: 10px; font-weight: 800; font-size: 16px; }
@@ -249,7 +248,6 @@ export default function ProductsPage() {
         <body>
           <div class="label">
             <div class="name">${escapeHtml(product.name)}</div>
-            <div class="sku">SKU: ${escapeHtml(product.sku)}</div>
             <div class="bars">${barcodeSvg}</div>
             <div class="code">${escapeHtml(product.barcode)}</div>
             <div class="price">${formatCurrency(Number(product.price))}</div>

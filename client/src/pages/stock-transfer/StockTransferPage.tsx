@@ -5,7 +5,7 @@ import {
   Package, AlertTriangle, Loader2,
 } from 'lucide-react'
 import { cn, formatDate } from '@/lib/utils'
-import type { StockTransfer, StockTransferItem } from '@/types'
+import type { Branch, StockTransfer, StockTransferItem } from '@/types'
 import api from '@/lib/api'
 
 type TransferStatus = 'pending' | 'approved' | 'in-transit' | 'completed' | 'rejected'
@@ -18,7 +18,7 @@ const STATUS_CONFIG: Record<TransferStatus, { label: string; badge: string; icon
   rejected:     { label: 'Rejected',   badge: 'bg-red-50    text-red-600',    icon: XCircle      },
 }
 
-const BRANCHES = ['Main Warehouse', 'Branch 01 - Nairobi CBD', 'Branch 02 - Westlands', 'Branch 03 - Mombasa Road']
+const FALLBACK_BRANCHES = ['Main Warehouse', 'Branch 01 - Nairobi CBD', 'Branch 02 - Westlands', 'Branch 03 - Mombasa Road']
 const EMPTY_ITEM: StockTransferItem = { id: '', stockTransferId: '', productName: '', sku: '', quantity: 1 }
 
 export default function StockTransferPage() {
@@ -30,13 +30,19 @@ export default function StockTransferPage() {
   const [showNew, setShowNew]           = useState(false)
   const [submitting, setSubmitting]     = useState(false)
   const [updating, setUpdating]         = useState(false)
+  const [branches, setBranches]         = useState<Branch[]>([])
 
   const [form, setForm] = useState({
-    fromBranch: BRANCHES[0],
-    toBranch:   BRANCHES[1],
+    fromBranch: FALLBACK_BRANCHES[0],
+    toBranch:   FALLBACK_BRANCHES[1],
     notes:      '',
     items:      [{ ...EMPTY_ITEM }],
   })
+
+  const branchOptions = useMemo(() => {
+    const active = branches.filter(b => b.status === 'active').map(b => b.name)
+    return active.length >= 2 ? active : FALLBACK_BRANCHES
+  }, [branches])
 
   const fetchTransfers = useCallback(async () => {
     setLoading(true)
@@ -50,7 +56,16 @@ export default function StockTransferPage() {
     }
   }, [])
 
-  useEffect(() => { fetchTransfers() }, [fetchTransfers])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void fetchTransfers() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [fetchTransfers])
+
+  useEffect(() => {
+    api.get('/branches')
+      .then(({ data }) => setBranches(data))
+      .catch(console.error)
+  }, [])
 
   const filtered = useMemo(() =>
     transfers.filter(t => {
@@ -98,7 +113,7 @@ export default function StockTransferPage() {
       })
       await fetchTransfers()
       setShowNew(false)
-      setForm({ fromBranch: BRANCHES[0], toBranch: BRANCHES[1], notes: '', items: [{ ...EMPTY_ITEM }] })
+      setForm({ fromBranch: branchOptions[0], toBranch: branchOptions[1] ?? branchOptions[0], notes: '', items: [{ ...EMPTY_ITEM }] })
     } catch (err) {
       console.error(err)
     } finally {
@@ -121,7 +136,10 @@ export default function StockTransferPage() {
                 <h1 className="text-xl font-bold text-[var(--sf-text)]">Stock Transfer</h1>
                 <p className="text-xs text-gray-400 mt-0.5">Manage inventory movement between branches</p>
               </div>
-              <button onClick={() => setShowNew(true)} className="flex items-center gap-2 bg-[var(--sf-orange)] hover:bg-[#d95316] text-white font-semibold px-4 py-2.5 rounded-xl shadow-md shadow-orange-200 transition-all text-sm">
+              <button onClick={() => {
+                setForm({ fromBranch: branchOptions[0], toBranch: branchOptions[1] ?? branchOptions[0], notes: '', items: [{ ...EMPTY_ITEM }] })
+                setShowNew(true)
+              }} className="flex items-center gap-2 bg-[var(--sf-orange)] hover:bg-[#d95316] text-white font-semibold px-4 py-2.5 rounded-xl shadow-md shadow-orange-200 transition-all text-sm">
                 <Plus size={16} /> New Transfer
               </button>
             </div>
@@ -247,13 +265,13 @@ export default function StockTransferPage() {
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">From Branch</label>
                   <select value={form.fromBranch} onChange={e => setForm(f => ({ ...f, fromBranch: e.target.value }))} className={selectCls}>
-                    {BRANCHES.map(b => <option key={b}>{b}</option>)}
+                    {branchOptions.map(b => <option key={b}>{b}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">To Branch</label>
                   <select value={form.toBranch} onChange={e => setForm(f => ({ ...f, toBranch: e.target.value }))} className={selectCls}>
-                    {BRANCHES.map(b => <option key={b}>{b}</option>)}
+                    {branchOptions.map(b => <option key={b}>{b}</option>)}
                   </select>
                 </div>
               </div>

@@ -11,6 +11,7 @@ import InventoryPage from '@/pages/inventory/InventoryPage'
 import StockTransferPage from '@/pages/stock-transfer/StockTransferPage'
 import CustomersPage from '@/pages/customers/CustomersPage'
 import SuppliersPage from '@/pages/suppliers/SuppliersPage'
+import BranchesPage from '@/pages/branches/BranchesPage'
 import ReportsPage from '@/pages/reports/ReportsPage'
 import SettingsPage from '@/pages/settings/SettingsPage'
 
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
       { path: 'stock-transfer',   element: protect(<StockTransferPage />)      },
       { path: 'customers',        element: protect(<CustomersPage />)          },
       { path: 'suppliers',        element: protect(<SuppliersPage />)          },
+      { path: 'branches',         element: protect(<BranchesPage />)           },
       { path: 'reports',          element: protect(<ReportsPage />)            },
       { path: 'settings',         element: protect(<SettingsPage />)           },
     ],

@@ -5,6 +5,7 @@ const Sale = require('./Sale');
 const SaleItem = require('./SaleItem');
 const Customer = require('./Customer');
 const Supplier = require('./Supplier');
+const Branch = require('./Branch');
 const PurchaseOrder = require('./PurchaseOrder');
 const PurchaseOrderItem = require('./PurchaseOrderItem');
 const StockTransfer = require('./StockTransfer');
@@ -60,6 +61,7 @@ module.exports = {
   SaleItem,
   Customer,
   Supplier,
+  Branch,
   PurchaseOrder,
   PurchaseOrderItem,
   StockTransfer,

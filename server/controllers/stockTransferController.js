@@ -1,4 +1,5 @@
-const { StockTransfer, StockTransferItem, User, sequelize } = require('../models');
+const { Branch, StockTransfer, StockTransferItem, User, sequelize } = require('../models');
+const { Op } = require('sequelize');
 
 // @desc  Get all stock transfers
 exports.getTransfers = async (req, res) => {
@@ -44,7 +45,21 @@ exports.createTransfer = async (req, res) => {
     const { fromBranch, toBranch, items, notes } = req.body;
 
     if (fromBranch === toBranch) {
+      await transaction.rollback();
       return res.status(400).json({ message: 'Source and destination branches cannot be the same' });
+    }
+
+    const configuredBranchCount = await Branch.count({ where: { status: 'active' }, transaction });
+    if (configuredBranchCount > 0) {
+      const branches = await Branch.findAll({
+        where: { name: { [Op.in]: [fromBranch, toBranch] }, status: 'active' },
+        transaction
+      });
+
+      if (branches.length !== 2) {
+        await transaction.rollback();
+        return res.status(400).json({ message: 'Both source and destination branches must be active branches' });
+      }
     }
 
     const count = await StockTransfer.count({ transaction });

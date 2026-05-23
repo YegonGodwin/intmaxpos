@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, ShoppingCart, ClipboardList, Package, ArrowLeftRight,
-  Users, Truck, BarChart2, Settings, LogOut,
+  Users, Truck, Building2, BarChart2, Settings, LogOut,
 } from 'lucide-react'
 import { useAuthStore, canAccess } from '@/store/authStore'
 import { cn } from '@/lib/utils'
@@ -38,6 +38,7 @@ const NAV_GROUPS = [
   {
     label: 'Business',
     items: [
+      { to: '/branches', icon: Building2, label: 'Branches' },
       { to: '/reports',  icon: BarChart2, label: 'Reports'  },
       { to: '/settings', icon: Settings,  label: 'Settings' },
     ],

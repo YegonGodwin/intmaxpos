@@ -1,4 +1,4 @@
-const { User, Product, Category, sequelize } = require('./models');
+const { User, Product, Category, Branch, sequelize } = require('./models');
 
 const seedDatabase = async () => {
   try {
@@ -13,6 +13,42 @@ const seedDatabase = async () => {
       role: 'admin'
     });
     console.log('Admin user seeded');
+
+    await Branch.bulkCreate([
+      {
+        name: 'Main Warehouse',
+        code: 'WH-001',
+        city: 'Nairobi',
+        managerName: 'Operations Manager',
+        phone: '+254 700 000 001',
+        address: 'Industrial Area, Nairobi'
+      },
+      {
+        name: 'Branch 01 - Nairobi CBD',
+        code: 'BR-001',
+        city: 'Nairobi',
+        managerName: 'CBD Store Manager',
+        phone: '+254 700 000 002',
+        address: 'Kenyatta Avenue, CBD, Nairobi'
+      },
+      {
+        name: 'Branch 02 - Westlands',
+        code: 'BR-002',
+        city: 'Nairobi',
+        managerName: 'Westlands Store Manager',
+        phone: '+254 700 000 003',
+        address: 'Westlands, Nairobi'
+      },
+      {
+        name: 'Branch 03 - Mombasa Road',
+        code: 'BR-003',
+        city: 'Nairobi',
+        managerName: 'Mombasa Road Store Manager',
+        phone: '+254 700 000 004',
+        address: 'Mombasa Road, Nairobi'
+      }
+    ]);
+    console.log('Branches seeded');
 
     // 2. Create Categories
     const electronics = await Category.create({ name: 'Electronics', description: 'Gadgets and devices' });

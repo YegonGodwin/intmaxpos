@@ -14,6 +14,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/stock-transfer': 'Stock Transfer',
   '/customers':      'Customers',
   '/suppliers':      'Suppliers',
+  '/branches':       'Branches',
   '/reports':        'Reports',
   '/settings':       'Settings',
 }
