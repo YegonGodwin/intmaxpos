@@ -4,7 +4,7 @@ import {
   Archive, Layers, DollarSign, X, Check, Package, Loader2, Barcode, Printer,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
-import { code39Svg, generateInternalBarcode, normalizeBarcode } from '@/lib/barcode'
+import { code39Svg, generateInternalBarcode, normalizeBarcode, formatBarcodeDisplay } from '@/lib/barcode'
 import type { Product, Category } from '@/types'
 import api from '@/lib/api'
 
@@ -49,6 +49,10 @@ export default function ProductsPage() {
   const [form, setForm]               = useState<FormState>(EMPTY_FORM)
   const [errors, setErrors]           = useState<Partial<FormState>>({})
   const [saving, setSaving]           = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkModal, setBulkModal]     = useState(false)
+  const [bulkOverwrite, setBulkOverwrite] = useState(false)
+  const [bulkLoading, setBulkLoading] = useState(false)
 
   const fetchProducts = useCallback(async () => {
     setLoading(true)
@@ -101,7 +105,7 @@ export default function ProductsPage() {
       categoryId: p.categoryId ?? '',
       stock:      String(p.stockQuantity),
       sku:        p.sku ?? '',
-      barcode:    p.barcode ?? '',
+      barcode:    formatBarcodeDisplay(p.barcode) ?? '',
       costPrice:  String(p.costPrice ?? ''),
       unit:       p.unit ?? 'pcs',
       image:      p.image ?? '',
@@ -219,8 +223,16 @@ export default function ProductsPage() {
     reader.readAsDataURL(file)
   }
 
-  const generateBarcode = () => {
-    setField('barcode', generateInternalBarcode(products.map(p => p.barcode)))
+  const generateBarcode = async () => {
+    try {
+      const { data } = await api.get('/products/barcode/next', {
+        params: { categoryId: form.categoryId || undefined }
+      })
+      setField('barcode', formatBarcodeDisplay(data.barcode))
+    } catch (err) {
+      console.error('Failed to generate next barcode:', err)
+      setField('barcode', generateInternalBarcode(products.map(p => p.barcode)))
+    }
   }
 
   const printBarcodeLabel = (product: Product) => {
@@ -229,6 +241,7 @@ export default function ProductsPage() {
     const printWindow = window.open('', 'barcode-label', 'width=420,height=520')
     if (!printWindow) return
     const barcodeSvg = code39Svg(product.barcode)
+    const displayBarcode = formatBarcodeDisplay(product.barcode)
 
     printWindow.document.write(`
       <html>
@@ -249,7 +262,7 @@ export default function ProductsPage() {
           <div class="label">
             <div class="name">${escapeHtml(product.name)}</div>
             <div class="bars">${barcodeSvg}</div>
-            <div class="code">${escapeHtml(product.barcode)}</div>
+            <div class="code">${escapeHtml(displayBarcode)}</div>
             <div class="price">${formatCurrency(Number(product.price))}</div>
           </div>
           <script>window.print(); window.close();</script>
@@ -257,6 +270,91 @@ export default function ProductsPage() {
       </html>
     `)
     printWindow.document.close()
+  }
+
+  const printBulkBarcodeLabels = (selectedProducts: Product[]) => {
+    const productsToPrint = selectedProducts.filter(p => p.barcode)
+    if (productsToPrint.length === 0) return
+
+    const printWindow = window.open('', 'barcode-labels-bulk', 'width=800,height=600')
+    if (!printWindow) return
+
+    const labelsHtml = productsToPrint.map(p => {
+      const barcodeSvg = code39Svg(p.barcode!)
+      const displayBarcode = formatBarcodeDisplay(p.barcode!)
+      return `
+        <div class="label">
+          <div class="name">${escapeHtml(p.name)}</div>
+          <div class="bars">${barcodeSvg}</div>
+          <div class="code">${escapeHtml(displayBarcode)}</div>
+          <div class="price">${formatCurrency(Number(p.price))}</div>
+        </div>
+      `
+    }).join('')
+
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Print Barcode Labels</title>
+          <style>
+            * { box-sizing: border-box; }
+            body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #fff; }
+            .grid {
+              display: grid;
+              grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+              gap: 20px;
+            }
+            .label {
+              border: 1px solid #ddd;
+              border-radius: 8px;
+              padding: 12px;
+              text-align: center;
+              background: #fff;
+              page-break-inside: avoid;
+            }
+            .name { font-weight: 800; font-size: 13px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .bars { display: flex; justify-content: center; margin: 0 auto 6px; }
+            .code { font-family: "Courier New", monospace; font-size: 14px; letter-spacing: 1px; }
+            .price { margin-top: 6px; font-weight: 800; font-size: 13px; }
+            @media print {
+              body { padding: 0; }
+              .grid { gap: 10px; }
+              .label { border: 1px solid #000; border-radius: 0; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="grid">
+            ${labelsHtml}
+          </div>
+          <script>
+            setTimeout(() => {
+              window.print();
+              window.close();
+            }, 500);
+          </script>
+        </body>
+      </html>
+    `)
+    printWindow.document.close()
+  }
+
+  const handleBulkGenerate = async (overwrite: boolean) => {
+    setBulkLoading(true)
+    try {
+      const productIds = selectedIds.size > 0 ? Array.from(selectedIds) : null
+      await api.post('/products/barcode/generate-bulk', {
+        productIds,
+        overwrite
+      })
+      await fetchProducts()
+      setSelectedIds(new Set())
+      setBulkModal(false)
+    } catch (err) {
+      console.error('Failed bulk barcode generation:', err)
+    } finally {
+      setBulkLoading(false)
+    }
   }
 
   return (
@@ -267,12 +365,23 @@ export default function ProductsPage() {
           <h1 className="text-xl font-bold text-[var(--sf-text)]">Products</h1>
           <p className="text-xs text-gray-400 mt-0.5">Manage inventory and stock levels</p>
         </div>
-        <button
-          onClick={openAdd}
-          className="flex items-center gap-2 bg-[var(--sf-orange)] hover:bg-[#d95316] text-white font-semibold px-4 py-2.5 rounded-xl shadow-md shadow-orange-200 transition-all text-sm"
-        >
-          <Plus size={16} /> Add Product
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              setBulkOverwrite(false)
+              setBulkModal(true)
+            }}
+            className="flex items-center gap-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-all text-sm"
+          >
+            <Barcode size={16} className="text-gray-400" /> Bulk Barcodes
+          </button>
+          <button
+            onClick={openAdd}
+            className="flex items-center gap-2 bg-[var(--sf-orange)] hover:bg-[#d95316] text-white font-semibold px-4 py-2.5 rounded-xl shadow-md shadow-orange-200 transition-all text-sm"
+          >
+            <Plus size={16} /> Add Product
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
@@ -338,6 +447,22 @@ export default function ProductsPage() {
             <table className="w-full text-left">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
+                  <th className="pl-5 pr-2 py-3.5 w-10">
+                    <input
+                      type="checkbox"
+                      checked={filtered.length > 0 && filtered.every(p => selectedIds.has(p.id))}
+                      onChange={e => {
+                        const newSelected = new Set(selectedIds)
+                        if (e.target.checked) {
+                          filtered.forEach(p => newSelected.add(p.id))
+                        } else {
+                          filtered.forEach(p => newSelected.delete(p.id))
+                        }
+                        setSelectedIds(newSelected)
+                      }}
+                      className="rounded border-gray-300 text-[var(--sf-orange)] focus:ring-[var(--sf-orange)]/20 cursor-pointer"
+                    />
+                  </th>
                   {['Product', 'SKU', 'Barcode', 'Category', 'Price', 'Stock', 'Status', ''].map(h => (
                     <th key={h} className="px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">{h}</th>
                   ))}
@@ -348,8 +473,25 @@ export default function ProductsPage() {
                   const status = getStockStatus(product.stockQuantity)
                   const style  = STOCK_STYLE[status]
                   const pct    = Math.min(100, (product.stockQuantity / MAX_STOCK_DISPLAY) * 100)
+                  const isSelected = selectedIds.has(product.id)
                   return (
-                    <tr key={product.id} className="group hover:bg-gray-50/60 transition-colors">
+                    <tr key={product.id} className={cn("group hover:bg-gray-50/60 transition-colors", isSelected && "bg-orange-50/10 hover:bg-orange-50/20")}>
+                      <td className="pl-5 pr-2 py-4">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => {
+                            const newSelected = new Set(selectedIds)
+                            if (isSelected) {
+                              newSelected.delete(product.id)
+                            } else {
+                              newSelected.add(product.id)
+                            }
+                            setSelectedIds(newSelected)
+                          }}
+                          className="rounded border-gray-300 text-[var(--sf-orange)] focus:ring-[var(--sf-orange)]/20 cursor-pointer"
+                        />
+                      </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           {product.image ? (
@@ -371,7 +513,9 @@ export default function ProductsPage() {
                       </td>
                       <td className="px-5 py-4">
                         {product.barcode ? (
-                          <span className="text-xs font-mono text-[var(--sf-blue)] bg-blue-50 px-2 py-1 rounded-md">{product.barcode}</span>
+                          <span className="text-xs font-mono text-[var(--sf-blue)] bg-blue-50 px-2 py-1 rounded-md">
+                            {formatBarcodeDisplay(product.barcode)}
+                          </span>
                         ) : (
                           <span className="text-xs text-gray-300">Not assigned</span>
                         )}
@@ -585,6 +729,115 @@ export default function ProductsPage() {
               <button onClick={closeModal} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Cancel</button>
               <button onClick={handleDelete} disabled={saving} className="flex-1 py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-60">
                 {saving ? <Loader2 size={15} className="animate-spin" /> : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </ModalOverlay>
+      )}
+
+      {/* Bulk action floating bar */}
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md border border-gray-200 px-6 py-3.5 rounded-2xl shadow-2xl z-40 flex items-center gap-6 animate-in slide-in-from-bottom-4 duration-300">
+          <span className="text-xs font-semibold text-[var(--sf-text)]">
+            {selectedIds.size} product{selectedIds.size > 1 ? 's' : ''} selected
+          </span>
+          <div className="w-px h-5 bg-gray-200" />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                setBulkOverwrite(false)
+                setBulkModal(true)
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-[var(--sf-blue)] font-bold rounded-xl text-[11px] transition-colors"
+            >
+              <Barcode size={13} /> Generate Barcodes
+            </button>
+            <button
+              onClick={() => {
+                const selectedProds = products.filter(p => selectedIds.has(p.id))
+                printBulkBarcodeLabels(selectedProds)
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 font-bold rounded-xl text-[11px] transition-colors"
+            >
+              <Printer size={13} /> Print Labels
+            </button>
+            <button
+              onClick={() => setSelectedIds(new Set())}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl text-[11px] transition-colors"
+            >
+              <X size={13} /> Clear Selection
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Generator Modal */}
+      {bulkModal && (
+        <ModalOverlay onClose={() => setBulkModal(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 shrink-0">
+              <h2 className="font-bold text-[var(--sf-text)]">Bulk Barcode Generator</h2>
+              <button onClick={() => setBulkModal(false)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 transition-colors"><X size={18} /></button>
+            </div>
+            <div className="p-6 space-y-5 overflow-y-auto">
+              <div className="bg-blue-50/50 border border-blue-100 p-4 rounded-xl flex gap-3 text-xs text-blue-700 leading-relaxed">
+                <Barcode size={18} className="shrink-0 text-blue-500 mt-0.5" />
+                <div>
+                  <p className="font-bold mb-1">How it works:</p>
+                  <p>Barcodes are generated as sequential codes based on each product's category (e.g. <strong>ELE-00001</strong> for Electronics, <strong>BEV-00002</strong> for Beverages).</p>
+                </div>
+              </div>
+
+              <div>
+                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block mb-2">Scope</span>
+                <p className="text-sm font-semibold text-gray-700">
+                  {selectedIds.size > 0 
+                    ? `Running bulk generation for the ${selectedIds.size} selected product(s).`
+                    : "No specific products selected. Running bulk generation for the entire store."
+                  }
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Generation Mode</span>
+                <label className="flex items-start gap-3 p-3 rounded-xl border border-gray-100 hover:bg-gray-50 cursor-pointer transition">
+                  <input 
+                    type="radio" 
+                    name="bulkOverwrite" 
+                    checked={!bulkOverwrite} 
+                    onChange={() => setBulkOverwrite(false)} 
+                    className="mt-1 text-[var(--sf-orange)] focus:ring-[var(--sf-orange)]/20"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-[var(--sf-text)]">Generate only for missing barcodes</p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">Skip products that already have a barcode assigned.</p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 p-3 rounded-xl border border-gray-100 hover:bg-gray-50 cursor-pointer transition">
+                  <input 
+                    type="radio" 
+                    name="bulkOverwrite" 
+                    checked={bulkOverwrite} 
+                    onChange={() => setBulkOverwrite(true)} 
+                    className="mt-1 text-[var(--sf-orange)] focus:ring-[var(--sf-orange)]/20"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-[var(--sf-text)]">Re-generate and overwrite all barcodes</p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">Overwrite existing barcodes with the new sequential category-prefix format.</p>
+                  </div>
+                </label>
+              </div>
+            </div>
+            <div className="px-6 pb-6 flex gap-3 shrink-0">
+              <button onClick={() => setBulkModal(false)} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Cancel</button>
+              <button 
+                onClick={() => handleBulkGenerate(bulkOverwrite)} 
+                disabled={bulkLoading} 
+                className="flex-1 py-3 rounded-xl bg-[var(--sf-blue)] hover:bg-[#1a4a82] text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {bulkLoading ? <Loader2 size={15} className="animate-spin" /> : <Check size={16} />}
+                {selectedIds.size > 0 ? "Generate Selected" : "Generate All"}
               </button>
             </div>
           </div>

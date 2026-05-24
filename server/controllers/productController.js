@@ -132,3 +132,30 @@ exports.deleteProduct = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+// @desc    Get next sequential barcode for category
+exports.getNextBarcode = async (req, res) => {
+  try {
+    const { categoryId } = req.query;
+    const barcodeService = require('../services/barcodeService');
+    const barcode = await barcodeService.getNextBarcodeForCategory(categoryId);
+    res.json({ barcode });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Bulk generate barcodes
+exports.generateBulkBarcodes = async (req, res) => {
+  try {
+    const { productIds, overwrite } = req.body;
+    const barcodeService = require('../services/barcodeService');
+    const result = await barcodeService.generateBulkBarcodes(productIds, overwrite);
+    res.json({ 
+      message: `Successfully generated barcodes for ${result.count} products`, 
+      count: result.count 
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};

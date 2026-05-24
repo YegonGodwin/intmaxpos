@@ -103,3 +103,15 @@ export function generateInternalBarcode(existingBarcodes: Array<string | undefin
   const fallbackBase = `260${String(Date.now()).slice(-9).padStart(9, '0')}`
   return `${fallbackBase}${ean13CheckDigit(fallbackBase)}`
 }
+
+export function formatBarcodeDisplay(barcode: string | undefined | null): string {
+  if (!barcode) return ''
+  const trimmed = barcode.trim()
+  // Check if it matches a 3-letter prefix followed by 5 digits (e.g. ELE00001)
+  const match = trimmed.match(/^([A-Z]{3})(\d{5})$/i)
+  if (match) {
+    return `${match[1].toUpperCase()}-${match[2]}`
+  }
+  return trimmed
+}
+

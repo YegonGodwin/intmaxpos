@@ -25,6 +25,7 @@ const NAV_GROUPS = [
     label: 'Inventory',
     items: [
       { to: '/inventory',      icon: Package,         label: 'Inventory'      },
+      { to: '/branches', icon: Building2, label: 'Branches' },
       { to: '/stock-transfer', icon: ArrowLeftRight,  label: 'Stock Transfer' },
     ],
   },
@@ -38,7 +39,6 @@ const NAV_GROUPS = [
   {
     label: 'Business',
     items: [
-      { to: '/branches', icon: Building2, label: 'Branches' },
       { to: '/reports',  icon: BarChart2, label: 'Reports'  },
       { to: '/settings', icon: Settings,  label: 'Settings' },
     ],
