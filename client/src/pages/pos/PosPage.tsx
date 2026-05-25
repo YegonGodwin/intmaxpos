@@ -270,24 +270,30 @@ export default function PosPage() {
             ) : (
               items.map(item => (
                 <div
-                  key={item.product.id}
+                  key={item.product.id + (item.unitBarcode || '')}
                   className="flex items-center gap-3 p-3 rounded-xl bg-gray-50 hover:bg-gray-100/80 transition-colors group"
                 >
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-[var(--sf-text)] line-clamp-1">{item.product.name}</p>
-                    <p className="text-xs text-[var(--sf-orange)] font-medium mt-0.5">{formatCurrency(Number(item.product.price))} each</p>
+                    {item.unitBarcode && (
+                      <p className="text-[10px] font-mono text-[var(--sf-orange)] uppercase">Unit: {item.unitBarcode}</p>
+                    )}
+                    {item.product.unitInfo?.expiryDate && (
+                      <p className="text-[10px] text-red-500 font-medium">Exp: {new Date(item.product.unitInfo.expiryDate).toLocaleDateString()}</p>
+                    )}
+                    <p className="text-xs text-gray-400 mt-0.5">{formatCurrency(Number(item.product.price))} each</p>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
                     <button
-                      onClick={() => updateQty(item.product.id, item.quantity - 1)}
+                      onClick={() => updateQty(item.product.id, item.quantity - 1, item.unitBarcode)}
                       className="w-7 h-7 rounded-lg bg-white border border-gray-200 flex items-center justify-center hover:border-[var(--sf-orange)] hover:text-[var(--sf-orange)] transition-colors"
                     >
                       <Minus size={12} />
                     </button>
                     <span className="w-7 text-center text-sm font-bold text-[var(--sf-text)]">{item.quantity}</span>
                     <button
-                      onClick={() => updateQty(item.product.id, item.quantity + 1)}
+                      onClick={() => updateQty(item.product.id, item.quantity + 1, item.unitBarcode)}
                       className="w-7 h-7 rounded-lg bg-white border border-gray-200 flex items-center justify-center hover:border-[var(--sf-orange)] hover:text-[var(--sf-orange)] transition-colors"
                     >
                       <Plus size={12} />
@@ -297,7 +303,7 @@ export default function PosPage() {
                   <div className="flex items-center gap-1 shrink-0">
                     <span className="text-sm font-bold text-[var(--sf-text)] w-20 text-right">{formatCurrency(item.quantity * Number(item.product.price))}</span>
                     <button
-                      onClick={() => removeItem(item.product.id)}
+                      onClick={() => removeItem(item.product.id, item.unitBarcode)}
                       className="opacity-0 group-hover:opacity-100 p-1 rounded text-gray-300 hover:text-red-500 transition-all"
                       aria-label="Remove item"
                     >

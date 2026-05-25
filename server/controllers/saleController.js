@@ -1,4 +1,4 @@
-const { Sale, SaleItem, Product, User, Customer, sequelize } = require('../models');
+const { Sale, SaleItem, Product, User, Customer, StockUnit, sequelize } = require('../models');
 const { Op } = require('sequelize');
 
 // @desc    Process a new sale
@@ -28,12 +28,43 @@ exports.createSale = async (req, res) => {
       const itemTotalPrice = product.price * item.quantity;
       totalAmount += parseFloat(itemTotalPrice);
 
+      // Handle StockUnits (Serialized Tracking)
+      let unitBarcodes = [];
+      if (item.unitBarcode) {
+        // Specific unit scanned
+        const unit = await StockUnit.findOne({ 
+          where: { barcode: item.unitBarcode, status: 'available' }, 
+          transaction 
+        });
+        if (!unit) throw new Error(`Unit ${item.unitBarcode} is no longer available`);
+        
+        await unit.update({ status: 'sold', saleId: sale.id }, { transaction });
+        unitBarcodes.push(unit.barcode);
+      } else {
+        // Generic scan, use FIFO (Oldest first)
+        const units = await StockUnit.findAll({
+          where: { productId: product.id, status: 'available' },
+          order: [
+            ['expiryDate', 'ASC'], // Expiring soonest
+            ['createdAt', 'ASC']   // Older stock first if no expiry
+          ],
+          limit: item.quantity,
+          transaction
+        });
+
+        for (const unit of units) {
+          await unit.update({ status: 'sold', saleId: sale.id }, { transaction });
+          unitBarcodes.push(unit.barcode);
+        }
+      }
+
       await SaleItem.create({
         saleId: sale.id,
         productId: product.id,
         quantity: item.quantity,
         unitPrice: product.price,
-        totalPrice: itemTotalPrice
+        totalPrice: itemTotalPrice,
+        unitBarcode: unitBarcodes.join(', ')
       }, { transaction });
 
       await product.update({

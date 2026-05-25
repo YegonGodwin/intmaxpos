@@ -5,8 +5,8 @@ interface CartStore {
   items: CartItem[]
   discount: number
   addItem: (product: Product) => void
-  removeItem: (productId: string) => void
-  updateQty: (productId: string, qty: number) => void
+  removeItem: (productId: string, unitBarcode?: string) => void
+  updateQty: (productId: string, qty: number, unitBarcode?: string) => void
   setDiscount: (discount: number) => void
   clearCart: () => void
   total: () => number
@@ -31,31 +31,47 @@ export const useCartStore = create<CartStore>((set, get) => ({
 
   addItem: (product) => {
     const items = get().items
-    const existing = items.find((i) => i.product.id === product.id)
+    const unitBarcode = product.unitInfo?.barcode
+
+    // If it's a specific unit, we might want it as a separate line if we track exact units,
+    // but for now let's just ensure if the SAME unit is scanned, we don't duplicate it.
+    // Usually a unique unit should only be scanned once.
+    
+    const existing = items.find((i) => 
+      i.product.id === product.id && i.unitBarcode === unitBarcode
+    )
+
     if (existing) {
       set({
         items: items.map((i) =>
-          i.product.id === product.id
+          (i.product.id === product.id && i.unitBarcode === unitBarcode)
             ? { ...i, quantity: i.quantity + 1, subtotal: (i.quantity + 1) * toMoney(i.product.price) }
             : i
         ),
       })
     } else {
-      set({ items: [...items, { product, quantity: 1, subtotal: toMoney(product.price) }] })
+      set({ 
+        items: [...items, { 
+          product, 
+          quantity: 1, 
+          subtotal: toMoney(product.price),
+          unitBarcode 
+        }] 
+      })
     }
   },
 
-  removeItem: (productId) =>
-    set({ items: get().items.filter((i) => i.product.id !== productId) }),
+  removeItem: (productId, unitBarcode) =>
+    set({ items: get().items.filter((i) => !(i.product.id === productId && i.unitBarcode === unitBarcode)) }),
 
-  updateQty: (productId, qty) => {
+  updateQty: (productId, qty, unitBarcode) => {
     if (qty <= 0) {
-      get().removeItem(productId)
+      get().removeItem(productId, unitBarcode)
       return
     }
     set({
       items: get().items.map((i) =>
-        i.product.id === productId
+        (i.product.id === productId && i.unitBarcode === unitBarcode)
           ? { ...i, quantity: qty, subtotal: qty * toMoney(i.product.price) }
           : i
       ),

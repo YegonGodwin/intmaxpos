@@ -3,11 +3,13 @@ import {
   Search, Download, ChevronRight, Printer,
   RotateCcw, CheckCircle2, Clock, XCircle,
   AlertCircle, X, Banknote, CreditCard, Smartphone,
-  TrendingUp, ShoppingBag, RefreshCw, Loader2,
+  TrendingUp, ShoppingBag, RefreshCw, Loader2, FileText,
 } from 'lucide-react'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import type { Sale } from '@/types'
 import api from '@/lib/api'
+import InvoiceModal from '@/components/orders/InvoiceModal'
+import ReceiptModal from '@/components/pos/ReceiptModal'
 
 const STATUS_CONFIG = {
   completed: { bg: 'bg-green-50',  text: 'text-green-700',  icon: CheckCircle2 },
@@ -32,6 +34,8 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter]   = useState<StatusFilter>('all')
   const [selectedOrder, setSelectedOrder] = useState<Sale | null>(null)
   const [refunding, setRefunding]         = useState(false)
+  const [invoiceSaleId, setInvoiceSaleId] = useState<string | null>(null)
+  const [receiptSale, setReceiptSale]     = useState<Sale | null>(null)
 
   const fetchSales = useCallback(async () => {
     setLoading(true)
@@ -199,9 +203,23 @@ export default function OrdersPage() {
 
       <aside className={cn('shrink-0 bg-white border-l border-gray-100 flex flex-col transition-all duration-300 overflow-hidden', selectedOrder ? 'w-[360px] xl:w-[400px]' : 'w-0')}>
         {selectedOrder && (
-          <OrderDetail order={selectedOrder} onClose={() => setSelectedOrder(null)} onRefund={handleRefund} refunding={refunding} />
+          <OrderDetail
+            order={selectedOrder}
+            onClose={() => setSelectedOrder(null)}
+            onRefund={handleRefund}
+            refunding={refunding}
+            onPrintReceipt={() => setReceiptSale(selectedOrder)}
+            onViewInvoice={() => setInvoiceSaleId(selectedOrder.id)}
+          />
         )}
       </aside>
+
+      {invoiceSaleId && (
+        <InvoiceModal saleId={invoiceSaleId} onClose={() => setInvoiceSaleId(null)} />
+      )}
+      {receiptSale && (
+        <ReceiptModal sale={receiptSale} onClose={() => setReceiptSale(null)} />
+      )}
     </div>
   )
 }
@@ -222,8 +240,9 @@ function StatCard({ icon: Icon, iconBg, iconColor, label, value }: {
   )
 }
 
-function OrderDetail({ order, onClose, onRefund, refunding }: {
+function OrderDetail({ order, onClose, onRefund, refunding, onPrintReceipt, onViewInvoice }: {
   order: Sale; onClose: () => void; onRefund: (id: string) => void; refunding: boolean
+  onPrintReceipt: () => void; onViewInvoice: () => void
 }) {
   const s = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending
   const StatusIcon = s.icon
@@ -305,13 +324,22 @@ function OrderDetail({ order, onClose, onRefund, refunding }: {
       </div>
 
       <div className="px-5 py-4 border-t border-gray-100 grid grid-cols-2 gap-2 shrink-0">
-        <button className="flex items-center justify-center gap-2 bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white font-semibold py-3 rounded-xl transition-colors text-xs">
+        <button
+          onClick={onPrintReceipt}
+          className="flex items-center justify-center gap-2 bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white font-semibold py-3 rounded-xl transition-colors text-xs"
+        >
           <Printer size={15} /> Print Receipt
+        </button>
+        <button
+          onClick={onViewInvoice}
+          className="flex items-center justify-center gap-2 bg-white border border-gray-200 hover:bg-gray-50 text-[var(--sf-text)] font-semibold py-3 rounded-xl transition-colors text-xs"
+        >
+          <FileText size={15} /> Invoice
         </button>
         <button
           onClick={() => onRefund(order.id)}
           disabled={order.status !== 'completed' || refunding}
-          className="flex items-center justify-center gap-2 bg-white border border-gray-200 hover:bg-gray-50 text-[var(--sf-text)] font-semibold py-3 rounded-xl transition-colors text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+          className="col-span-2 flex items-center justify-center gap-2 bg-white border border-gray-200 hover:bg-gray-50 text-[var(--sf-text)] font-semibold py-3 rounded-xl transition-colors text-xs disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {refunding ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={15} />}
           Refund

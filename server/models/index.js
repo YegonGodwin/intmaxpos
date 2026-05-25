@@ -10,10 +10,19 @@ const PurchaseOrder = require('./PurchaseOrder');
 const PurchaseOrderItem = require('./PurchaseOrderItem');
 const StockTransfer = require('./StockTransfer');
 const StockTransferItem = require('./StockTransferItem');
+const StockUnit = require('./StockUnit');
 
 // Product <-> Category (Many-to-One)
 Category.hasMany(Product, { foreignKey: 'categoryId' });
 Product.belongsTo(Category, { foreignKey: 'categoryId' });
+
+// Product <-> StockUnit (One-to-Many)
+Product.hasMany(StockUnit, { foreignKey: 'productId' });
+StockUnit.belongsTo(Product, { foreignKey: 'productId' });
+
+// Sale <-> StockUnit (One-to-Many)
+Sale.hasMany(StockUnit, { foreignKey: 'saleId' });
+StockUnit.belongsTo(Sale, { foreignKey: 'saleId' });
 
 // Sale <-> User (cashier)
 User.hasMany(Sale, { foreignKey: 'userId' });
@@ -66,5 +75,6 @@ module.exports = {
   PurchaseOrderItem,
   StockTransfer,
   StockTransferItem,
+  StockUnit,
   sequelize
 };

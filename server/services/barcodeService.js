@@ -136,8 +136,49 @@ const generateBulkBarcodes = async (productIds = null, overwrite = false) => {
   };
 };
 
+/**
+ * Generates a unique barcode for a specific stock unit.
+ * Format: [ProductBarcode/SKU]-U[Serial]
+ */
+const generateUnitBarcode = async (productId, count = 1) => {
+  const { StockUnit } = require('../models');
+  const product = await Product.findByPk(productId);
+  if (!product) throw new Error('Product not found');
+
+  const baseBarcode = product.barcode || product.sku;
+  
+  // Find current max serial for this product's units
+  const existingUnits = await StockUnit.findAll({
+    where: {
+      productId,
+      barcode: { [Op.like]: `${baseBarcode}-U%` }
+    },
+    attributes: ['barcode'],
+    raw: true
+  });
+
+  let maxSerial = 0;
+  const prefix = `${baseBarcode}-U`;
+  for (const unit of existingUnits) {
+    const serialStr = unit.barcode.replace(prefix, '');
+    if (/^\d+$/.test(serialStr)) {
+      const serial = parseInt(serialStr, 10);
+      if (serial > maxSerial) maxSerial = serial;
+    }
+  }
+
+  const generatedBarcodes = [];
+  for (let i = 1; i <= count; i++) {
+    const nextSerial = maxSerial + i;
+    generatedBarcodes.push(`${prefix}${String(nextSerial).padStart(3, '0')}`);
+  }
+
+  return count === 1 ? generatedBarcodes[0] : generatedBarcodes;
+};
+
 module.exports = {
   generateCategoryPrefix,
   getNextBarcodeForCategory,
-  generateBulkBarcodes
+  generateBulkBarcodes,
+  generateUnitBarcode
 };

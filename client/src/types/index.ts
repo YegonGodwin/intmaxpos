@@ -20,6 +20,11 @@ export interface Product {
   isActive: boolean
   categoryId?: string
   Category?: Category
+  unitInfo?: {
+    barcode: string
+    expiryDate?: string
+    batchNumber?: string
+  }
   // legacy alias used in cart/POS
   stock?: number
   category?: string
@@ -32,6 +37,7 @@ export interface SaleItem {
   quantity: number
   unitPrice: number
   totalPrice: number
+  unitBarcode?: string
   Product?: Product
 }
 
@@ -152,6 +158,7 @@ export interface CartItem {
   product: Product
   quantity: number
   subtotal: number
+  unitBarcode?: string
 }
 
 // ─── API response wrappers ────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-const { Product, Category } = require('../models');
+const { Product, Category, StockUnit } = require('../models');
 const { Op } = require('sequelize');
 
 const normalizeBarcode = (barcode) => {
@@ -62,10 +62,31 @@ exports.getProductByBarcode = async (req, res) => {
     const barcode = normalizeBarcode(req.params.barcode);
     if (!barcode) return res.status(400).json({ message: 'Barcode is required' });
 
+    // 1. Try to find a specific StockUnit
+    const stockUnit = await StockUnit.findOne({
+      where: { barcode, status: 'available' },
+      include: [{ model: Product, include: [Category] }]
+    });
+
+    if (stockUnit) {
+      // Return product with unit-specific info
+      const productJson = stockUnit.Product.toJSON();
+      return res.json({
+        ...productJson,
+        unitInfo: {
+          barcode: stockUnit.barcode,
+          expiryDate: stockUnit.expiryDate,
+          batchNumber: stockUnit.batchNumber
+        }
+      });
+    }
+
+    // 2. Fallback to Product (Global UPC/SKU)
     const product = await Product.findOne({
       where: { barcode, isActive: true },
       include: Category
     });
+
     if (!product) return res.status(404).json({ message: 'Product not found' });
     res.json(product);
   } catch (error) {
@@ -157,5 +178,36 @@ exports.generateBulkBarcodes = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Add stock units to a product
+exports.addStockUnits = async (req, res) => {
+  try {
+    const { productId, units } = req.body; // units: Array<{ expiryDate, costPrice, batchNumber }>
+    const barcodeService = require('../services/barcodeService');
+
+    const createdUnits = [];
+    const barcodes = await barcodeService.generateUnitBarcode(productId, units.length);
+
+    for (let i = 0; i < units.length; i++) {
+      const unit = await StockUnit.create({
+        productId,
+        barcode: Array.isArray(barcodes) ? barcodes[i] : barcodes,
+        expiryDate: units[i].expiryDate,
+        costPrice: units[i].costPrice,
+        batchNumber: units[i].batchNumber,
+        status: 'available'
+      });
+      createdUnits.push(unit);
+    }
+
+    // Update product stock quantity
+    const product = await Product.findByPk(productId);
+    await product.update({ stockQuantity: (product.stockQuantity || 0) + units.length });
+
+    res.status(201).json(createdUnits);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
   }
 };

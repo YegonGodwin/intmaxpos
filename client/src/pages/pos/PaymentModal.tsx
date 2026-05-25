@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { X, Banknote, CreditCard, Smartphone, CheckCircle2, Phone, Loader2 } from 'lucide-react'
+import { X, Banknote, CreditCard, Smartphone, CheckCircle2, Phone, Loader2, Receipt } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
-import type { CartItem } from '@/types'
+import type { CartItem, Sale } from '@/types'
 import api from '@/lib/api'
+import ReceiptModal from '@/components/pos/ReceiptModal'
 
 type PaymentMethod = 'cash' | 'card' | 'm-pesa'
 
@@ -23,11 +24,13 @@ const METHODS: { id: PaymentMethod; label: string; icon: React.ElementType; colo
 ]
 
 export default function PaymentModal({ total, cartItems, discount, onClose, onComplete }: Props) {
-  const [method, setMethod]       = useState<PaymentMethod>('cash')
-  const [cashInput, setCashInput] = useState('')
-  const [phone, setPhone]         = useState('')
-  const [status, setStatus]       = useState<'idle' | 'processing' | 'success' | 'error'>('idle')
-  const [errorMsg, setErrorMsg]   = useState('')
+  const [method, setMethod]         = useState<PaymentMethod>('cash')
+  const [cashInput, setCashInput]   = useState('')
+  const [phone, setPhone]           = useState('')
+  const [status, setStatus]         = useState<'idle' | 'processing' | 'success' | 'error'>('idle')
+  const [errorMsg, setErrorMsg]     = useState('')
+  const [completedSale, setCompletedSale] = useState<Sale | null>(null)
+  const [showReceipt, setShowReceipt]     = useState(false)
 
   const cashReceived = parseFloat(cashInput) || 0
   const change       = Math.max(0, cashReceived - total)
@@ -48,7 +51,7 @@ export default function PaymentModal({ total, cartItems, discount, onClose, onCo
         await new Promise(r => setTimeout(r, 2500))
       }
 
-      await api.post('/sales', {
+      const { data } = await api.post('/sales', {
         paymentMethod: method,
         amountTendered: method === 'cash' ? cashReceived : total,
         items: cartItems.map(i => ({
@@ -57,8 +60,8 @@ export default function PaymentModal({ total, cartItems, discount, onClose, onCo
         })),
       })
 
+      setCompletedSale(data)
       setStatus('success')
-      setTimeout(() => onComplete(), 1500)
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       setErrorMsg(msg ?? 'Payment failed. Please try again.')
@@ -68,23 +71,46 @@ export default function PaymentModal({ total, cartItems, discount, onClose, onCo
 
   if (status === 'success') {
     return (
-      <Overlay>
-        <div className="bg-white rounded-3xl p-10 flex flex-col items-center gap-4 shadow-2xl w-80 text-center animate-in zoom-in duration-300">
-          <div className="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center mb-2">
-            <CheckCircle2 size={48} className="text-green-500" strokeWidth={1.5} />
-          </div>
-          <div>
-            <p className="text-xl font-black text-[var(--sf-text)]">Payment Successful</p>
-            <p className="text-sm text-gray-500 mt-1">Transaction completed</p>
-          </div>
-          {method === 'cash' && change > 0 && (
-            <div className="mt-2 p-4 bg-gray-50 rounded-2xl w-full">
-              <p className="text-xs text-gray-400 font-bold uppercase tracking-widest mb-1">Return Change</p>
-              <p className="text-2xl font-black text-[var(--sf-orange)]">{formatCurrency(change)}</p>
+      <>
+        <Overlay>
+          <div className="bg-white rounded-3xl p-10 flex flex-col items-center gap-4 shadow-2xl w-80 text-center animate-in zoom-in duration-300">
+            <div className="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center mb-2">
+              <CheckCircle2 size={48} className="text-green-500" strokeWidth={1.5} />
             </div>
-          )}
-        </div>
-      </Overlay>
+            <div>
+              <p className="text-xl font-black text-[var(--sf-text)]">Payment Successful</p>
+              <p className="text-sm text-gray-500 mt-1">Transaction completed</p>
+            </div>
+            {method === 'cash' && change > 0 && (
+              <div className="mt-2 p-4 bg-gray-50 rounded-2xl w-full">
+                <p className="text-xs text-gray-400 font-bold uppercase tracking-widest mb-1">Return Change</p>
+                <p className="text-2xl font-black text-[var(--sf-orange)]">{formatCurrency(change)}</p>
+              </div>
+            )}
+            <div className="w-full grid grid-cols-2 gap-2 mt-2">
+              <button
+                onClick={() => setShowReceipt(true)}
+                className="flex items-center justify-center gap-1.5 py-3 rounded-2xl bg-[var(--sf-blue)] text-white text-xs font-bold hover:bg-[#1a1e4a] transition-colors"
+              >
+                <Receipt size={14} /> View Receipt
+              </button>
+              <button
+                onClick={onComplete}
+                className="flex items-center justify-center gap-1.5 py-3 rounded-2xl bg-[var(--sf-orange)] text-white text-xs font-bold hover:bg-[#d95316] transition-colors"
+              >
+                New Sale
+              </button>
+            </div>
+          </div>
+        </Overlay>
+        {showReceipt && completedSale && (
+          <ReceiptModal
+            sale={completedSale}
+            change={method === 'cash' ? change : undefined}
+            onClose={() => { setShowReceipt(false); onComplete() }}
+          />
+        )}
+      </>
     )
   }
 

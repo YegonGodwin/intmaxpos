@@ -18,6 +18,10 @@ const SaleItem = sequelize.define('SaleItem', {
   totalPrice: {
     type: DataTypes.DECIMAL(10, 2),
     allowNull: false
+  },
+  unitBarcode: {
+    type: DataTypes.STRING,
+    allowNull: true
   }
 });
 
