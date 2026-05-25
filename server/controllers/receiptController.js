@@ -1,8 +1,23 @@
 const PDFDocument = require('pdfkit');
 const path        = require('path');
+const fs          = require('fs');
 const { Sale, SaleItem, Product, User, Customer } = require('../models');
 
-const LOGO_PATH    = path.join(__dirname, '../../client/public/poslogo.png');
+// Load logo into buffer for better reliability
+let LOGO_BUFFER = null;
+const LOGO_PATH = path.resolve(__dirname, '../../client/public/poslogo.png');
+
+try {
+  if (fs.existsSync(LOGO_PATH)) {
+    LOGO_BUFFER = fs.readFileSync(LOGO_PATH);
+    console.log('Logo loaded successfully from:', LOGO_PATH);
+  } else {
+    console.warn('Logo file not found at:', LOGO_PATH);
+  }
+} catch (err) {
+  console.error('Failed to read logo file:', err);
+}
+
 const BRAND_NAME   = 'INTMAX POS';
 const BRAND_ADDR   = 'Your Business Address Here';
 const BRAND_PHONE  = '+254 700 000 000';
@@ -34,16 +49,29 @@ function buildReceipt(doc, sale) {
   // Logo centered — fit within receipt width, max 120px wide
   const logoW = 120;
   const logoX = L + (W - logoW) / 2;
-  try {
-    doc.image(LOGO_PATH, logoX, y, { width: logoW });
-    y += 44; // logo height approx
-  } catch {
-    // fallback to text if image fails
-    doc.fontSize(18).font('Helvetica-Bold')
+  
+  if (LOGO_BUFFER) {
+    try {
+      // Add a clean white background area for the logo to ensure visibility 
+      doc.roundedRect(logoX - 5, y - 5, logoW + 10, 50, 8).fill('#ffffff');
+      
+      // IMPORTANT: Reset fill color to black for text/other elements
+      doc.fillColor('#000000');
+      
+      doc.image(LOGO_BUFFER, logoX, y, { width: logoW });
+      y += 50; // increased padding
+    } catch (err) {
+      console.error('Error rendering logo buffer in buildReceipt:', err);
+      doc.fillColor('#000000').fontSize(18).font('Helvetica-Bold')
+         .text(BRAND_NAME, L, y, { width: W, align: 'center', lineBreak: false });
+      y += 24;
+    }
+  } else {
+    doc.fillColor('#000000').fontSize(18).font('Helvetica-Bold')
        .text(BRAND_NAME, L, y, { width: W, align: 'center', lineBreak: false });
     y += 24;
   }
-  doc.fontSize(9).font('Helvetica')
+  doc.fillColor('#000000').fontSize(9).font('Helvetica')
      .text(BRAND_ADDR, L, y, { width: W, align: 'center', lineBreak: false });
   y += 13;
   doc.text(`Tel: ${BRAND_PHONE}`, L, y, { width: W, align: 'center', lineBreak: false });
@@ -128,10 +156,22 @@ function buildInvoice(doc, sale) {
 
   // Header band
   doc.rect(L, 40, W, 70).fill('#222659');
-  // Logo in the header band — white background not needed, use fit height
-  try {
-    doc.image(LOGO_PATH, L + 16, 50, { height: 50 });
-  } catch {
+  
+  if (LOGO_BUFFER) {
+    try {
+      // Add a white rounded background for the logo to make it visible on the dark header
+      doc.roundedRect(L + 12, 46, 58, 58, 8).fill('#ffffff');
+      
+      // IMPORTANT: Reset fill color
+      doc.fillColor('#000000');
+      
+      doc.image(LOGO_BUFFER, L + 16, 50, { height: 50 });
+    } catch (err) {
+      console.error('Error rendering logo buffer in buildInvoice:', err);
+      doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold')
+         .text(BRAND_NAME, L + 16, 55, { width: 200 });
+    }
+  } else {
     doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold')
        .text(BRAND_NAME, L + 16, 55, { width: 200 });
   }

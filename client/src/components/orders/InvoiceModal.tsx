@@ -92,11 +92,16 @@ export default function InvoiceModal({ saleId, onClose }: Props) {
 
               {/* Invoice top bar */}
               <div className="flex justify-between items-start">
-                <div>
-                  <p className="text-2xl font-black text-[var(--sf-blue)]">INTMAX POS</p>
-                  <p className="text-xs text-gray-400 mt-1">Your Business Address Here</p>
-                  <p className="text-xs text-gray-400">Tel: +254 700 000 000</p>
-                  <p className="text-xs text-gray-400">Email: info@intmaxpos.com</p>
+                <div className="flex items-start gap-4">
+                  <div className="bg-white p-2 rounded-xl shadow-sm border border-gray-100">
+                    <img src="/poslogo.png" alt="Logo" className="h-12 w-12 object-contain" />
+                  </div>
+                  <div>
+                    <p className="text-2xl font-black text-[var(--sf-blue)]">INTMAX POS</p>
+                    <p className="text-xs text-gray-400 mt-1">Your Business Address Here</p>
+                    <p className="text-xs text-gray-400">Tel: +254 700 000 000</p>
+                    <p className="text-xs text-gray-400">Email: info@intmaxpos.com</p>
+                  </div>
                 </div>
                 <div className="text-right">
                   <p className="text-3xl font-black text-[var(--sf-orange)] uppercase tracking-tight">Invoice</p>

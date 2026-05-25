@@ -78,6 +78,7 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
           <div ref={printRef} className="font-mono text-xs text-gray-800 space-y-1">
             {/* Store header */}
             <div className="center text-center space-y-0.5 mb-3">
+              <img src="/poslogo.png" alt="Logo" className="h-12 mx-auto mb-2 object-contain grayscale" />
               <p className="bold font-bold text-base text-[var(--sf-blue)]">INTMAX POS</p>
               <p className="text-gray-500 text-[10px]">Your Business Address Here</p>
               <p className="text-gray-500 text-[10px]">Tel: +254 700 000 000</p>
