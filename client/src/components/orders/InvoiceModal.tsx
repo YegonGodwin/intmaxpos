@@ -91,82 +91,80 @@ export default function InvoiceModal({ saleId, onClose }: Props) {
             <div ref={printRef} className="space-y-6">
 
               {/* Invoice top bar */}
-              <div className="flex justify-between items-start">
+              <div className="flex justify-between items-start bg-[#222659] p-6 rounded-2xl text-white">
                 <div className="flex items-start gap-4">
-                  <div className="bg-white p-2 rounded-xl shadow-sm border border-gray-100">
+                  <div className="bg-white p-2 rounded-xl shadow-inner">
                     <img src="/poslogo.png" alt="Logo" className="h-12 w-12 object-contain" />
                   </div>
                   <div>
-                    <p className="text-2xl font-black text-[var(--sf-blue)]">INTMAX POS</p>
-                    <p className="text-xs text-gray-400 mt-1">Your Business Address Here</p>
-                    <p className="text-xs text-gray-400">Tel: +254 700 000 000</p>
-                    <p className="text-xs text-gray-400">Email: info@intmaxpos.com</p>
+                    <p className="text-2xl font-black tracking-tight">INTMAX POS</p>
+                    <p className="text-[10px] text-white/70 mt-1 uppercase tracking-wide">Your Business Address Here</p>
+                    <p className="text-[10px] text-white/70">Tel: +254 700 000 000</p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-3xl font-black text-[var(--sf-orange)] uppercase tracking-tight">Invoice</p>
-                  <p className="text-sm font-bold text-[var(--sf-text)] mt-1">{invoiceNo}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">Date: {formatDate(sale.createdAt)}</p>
+                  <p className="text-3xl font-black uppercase tracking-tighter text-white/90">Invoice</p>
+                  <p className="text-xs font-bold text-white/60 mt-1">#{invoiceNo}</p>
+                  <p className="text-[10px] text-white/50">Date: {formatDate(sale.createdAt)}</p>
                 </div>
               </div>
 
               {/* Bill to / details */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-gray-50 rounded-2xl p-4">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Bill To</p>
+              <div className="grid grid-cols-2 gap-6 px-2">
+                <div className="space-y-3">
+                  <p className="text-[10px] font-black text-[#222659] uppercase tracking-widest border-b border-gray-100 pb-1">Bill To</p>
                   {sale.Customer ? (
                     <div className="space-y-0.5">
                       <p className="font-bold text-[var(--sf-text)]">{sale.Customer.name}</p>
+                      {sale.Customer.email && <p className="text-xs text-gray-500">{sale.Customer.email}</p>}
+                      {sale.Customer.phone && <p className="text-xs text-gray-500">{sale.Customer.phone}</p>}
                     </div>
                   ) : (
                     <p className="text-sm text-gray-400 italic">Walk-in Customer</p>
                   )}
                 </div>
-                <div className="bg-gray-50 rounded-2xl p-4 space-y-1.5">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Details</p>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-gray-500">Cashier</span>
-                    <span className="font-semibold">{sale.User?.username ?? '—'}</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-gray-500">Payment</span>
-                    <span className="font-semibold uppercase">{sale.paymentMethod}</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-gray-500">Status</span>
-                    <span className={`font-bold uppercase text-[10px] px-2 py-0.5 rounded-full ${
-                      sale.status === 'completed' ? 'bg-green-100 text-green-700' :
-                      sale.status === 'refunded'  ? 'bg-amber-100 text-amber-700' :
-                      'bg-red-100 text-red-600'
-                    }`}>{sale.status}</span>
+                <div className="space-y-3">
+                  <p className="text-[10px] font-black text-[#222659] uppercase tracking-widest border-b border-gray-100 pb-1">Invoice Details</p>
+                  <div className="grid grid-cols-2 gap-y-1.5 text-xs">
+                    <span className="text-gray-400 font-medium">Cashier:</span>
+                    <span className="font-bold text-right">{sale.User?.username ?? '—'}</span>
+                    <span className="text-gray-400 font-medium">Payment:</span>
+                    <span className="font-bold text-right uppercase">{sale.paymentMethod}</span>
+                    <span className="text-gray-400 font-medium">Status:</span>
+                    <div className="text-right">
+                      <span className={`font-black uppercase text-[9px] px-2 py-0.5 rounded-full ${
+                        sale.status === 'completed' ? 'bg-green-50 text-green-700' :
+                        sale.status === 'refunded'  ? 'bg-amber-50 text-amber-700' :
+                        'bg-red-50 text-red-600'
+                      }`}>{sale.status}</span>
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* Line items table */}
-              <div className="border border-gray-100 rounded-2xl overflow-hidden">
+              <div className="border border-gray-100 rounded-2xl overflow-hidden shadow-sm">
                 <table className="w-full text-sm">
-                  <thead className="bg-[var(--sf-blue)] text-white">
+                  <thead className="bg-[#222659] text-white">
                     <tr>
-                      <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider">#</th>
-                      <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider">Description</th>
-                      <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-wider">Qty</th>
-                      <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-wider">Unit Price</th>
-                      <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-wider">Amount</th>
+                      <th className="px-4 py-3.5 text-left text-[10px] font-black uppercase tracking-widest">#</th>
+                      <th className="px-4 py-3.5 text-left text-[10px] font-black uppercase tracking-widest">Description</th>
+                      <th className="px-4 py-3.5 text-right text-[10px] font-black uppercase tracking-widest">Qty</th>
+                      <th className="px-4 py-3.5 text-right text-[10px] font-black uppercase tracking-widest">Unit Price</th>
+                      <th className="px-4 py-3.5 text-right text-[10px] font-black uppercase tracking-widest">Amount</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
                     {(sale.SaleItems ?? []).map((item, i) => (
-                      <tr key={i} className="hover:bg-gray-50/50">
-                        <td className="px-4 py-3 text-gray-400 text-xs">{i + 1}</td>
+                      <tr key={i} className={cn('hover:bg-gray-50/50 transition-colors', i % 2 === 1 ? 'bg-gray-50/30' : 'bg-white')}>
+                        <td className="px-4 py-3 text-gray-400 text-[10px] font-bold">{i + 1}</td>
                         <td className="px-4 py-3">
-                          <p className="font-semibold text-[var(--sf-text)]">{item.Product?.name ?? `Product #${item.productId.slice(-6)}`}</p>
-                          {item.Product?.sku && <p className="text-[10px] text-gray-400">SKU: {item.Product.sku}</p>}
-                          {item.unitBarcode && <p className="text-[10px] text-gray-400">Barcode: {item.unitBarcode}</p>}
+                          <p className="font-bold text-[var(--sf-text)] text-xs">{item.Product?.name ?? `Product #${item.productId.slice(-6)}`}</p>
+                          {item.Product?.sku && <p className="text-[9px] text-gray-400 font-medium mt-0.5">SKU: {item.Product.sku}</p>}
                         </td>
-                        <td className="px-4 py-3 text-right text-gray-600">{item.quantity}</td>
-                        <td className="px-4 py-3 text-right text-gray-600">{formatCurrency(Number(item.unitPrice))}</td>
-                        <td className="px-4 py-3 text-right font-bold text-[var(--sf-text)]">{formatCurrency(Number(item.totalPrice))}</td>
+                        <td className="px-4 py-3 text-right text-gray-600 font-medium text-xs">{item.quantity}</td>
+                        <td className="px-4 py-3 text-right text-gray-600 font-medium text-xs">{formatCurrency(Number(item.unitPrice))}</td>
+                        <td className="px-4 py-3 text-right font-bold text-[var(--sf-text)] text-xs">{formatCurrency(Number(item.totalPrice))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -174,39 +172,55 @@ export default function InvoiceModal({ saleId, onClose }: Props) {
               </div>
 
               {/* Totals */}
-              <div className="flex justify-end">
-                <div className="w-64 space-y-2">
-                  <div className="flex justify-between text-sm text-gray-500">
+              <div className="flex justify-end pr-2">
+                <div className="w-72 space-y-2.5">
+                  <div className="flex justify-between text-xs text-gray-500 font-medium">
                     <span>Subtotal</span>
-                    <span>{formatCurrency(subtotal)}</span>
+                    <span className="text-[var(--sf-text)]">{formatCurrency(subtotal)}</span>
                   </div>
-                  <div className="flex justify-between text-sm text-gray-500">
+                  <div className="flex justify-between text-xs text-gray-500 font-medium">
                     <span>VAT (12%)</span>
-                    <span>{formatCurrency(vat)}</span>
+                    <span className="text-[var(--sf-text)]">{formatCurrency(vat)}</span>
                   </div>
-                  {sale.amountTendered && (
-                    <div className="flex justify-between text-sm text-gray-500">
-                      <span>Amount Tendered</span>
-                      <span>{formatCurrency(Number(sale.amountTendered))}</span>
+                  
+                  {sale.status === 'unpaid' || sale.status === 'partially_paid' ? (
+                    <div className="space-y-1 pt-1 border-t border-gray-100">
+                      <div className="flex justify-between text-xs text-orange-600 font-bold">
+                        <span>Amount Paid</span>
+                        <span>{formatCurrency(Number(sale.paidAmount))}</span>
+                      </div>
+                      <div className="flex justify-between font-black text-lg text-[#222659] pt-2 bg-orange-50 px-3 py-2 rounded-xl border border-orange-100">
+                        <span className="text-xs uppercase tracking-widest mt-1">Balance Due</span>
+                        <span>{formatCurrency(Number(sale.balanceDue))}</span>
+                      </div>
                     </div>
+                  ) : (
+                    <>
+                      {sale.amountTendered && sale.paymentMethod !== 'credit' && (
+                        <div className="flex justify-between text-xs text-gray-400">
+                          <span>Amount Tendered</span>
+                          <span>{formatCurrency(Number(sale.amountTendered))}</span>
+                        </div>
+                      )}
+                      {sale.change && Number(sale.change) > 0 && (
+                        <div className="flex justify-between text-xs text-green-600 font-bold">
+                          <span>Change</span>
+                          <span>{formatCurrency(Number(sale.change))}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between font-black text-lg text-white bg-[#222659] px-4 py-3 rounded-2xl shadow-lg shadow-[#222659]/10">
+                        <span className="text-xs uppercase tracking-widest mt-1">Total Paid</span>
+                        <span>{formatCurrency(Number(sale.totalAmount))}</span>
+                      </div>
+                    </>
                   )}
-                  {sale.change && Number(sale.change) > 0 && (
-                    <div className="flex justify-between text-sm text-green-600 font-semibold">
-                      <span>Change</span>
-                      <span>{formatCurrency(Number(sale.change))}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between font-black text-base text-[var(--sf-text)] pt-2 border-t-2 border-[var(--sf-blue)]">
-                    <span>TOTAL DUE</span>
-                    <span className="text-[var(--sf-orange)]">{formatCurrency(Number(sale.totalAmount))}</span>
-                  </div>
                 </div>
               </div>
 
               {/* Footer note */}
-              <div className="border-t border-gray-100 pt-4 text-center text-xs text-gray-400 space-y-1">
-                <p>This is a computer-generated invoice and does not require a signature.</p>
-                <p className="font-semibold text-gray-500">Thank you for your business — INTMAX POS</p>
+              <div className="border-t border-gray-100 pt-6 text-center space-y-1.5">
+                <p className="text-[10px] text-gray-400 font-medium">This is a computer-generated invoice and does not require a signature.</p>
+                <p className="text-xs font-black text-[#222659] uppercase tracking-tighter italic">Thank you for your business — INTMAX POS</p>
               </div>
             </div>
           )}

@@ -44,8 +44,11 @@ export interface SaleItem {
 export interface Sale {
   id: string
   totalAmount: number
-  paymentMethod: 'cash' | 'card' | 'm-pesa' | 'other'
-  status: 'completed' | 'refunded' | 'cancelled'
+  paymentMethod: 'cash' | 'card' | 'm-pesa' | 'credit' | 'other'
+  status: 'completed' | 'refunded' | 'cancelled' | 'partially_paid' | 'unpaid'
+  paidAmount: number
+  balanceDue: number
+  dueDate?: string
   amountTendered?: number
   change?: number
   notes?: string

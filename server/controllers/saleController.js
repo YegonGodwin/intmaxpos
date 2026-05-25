@@ -72,8 +72,24 @@ exports.createSale = async (req, res) => {
       }, { transaction });
     }
 
-    const change = amountTendered ? parseFloat(amountTendered) - totalAmount : null;
-    await sale.update({ totalAmount, change }, { transaction });
+    const tendered = parseFloat(amountTendered) || 0;
+    const change   = Math.max(0, tendered - totalAmount);
+    const paid     = Math.min(tendered, totalAmount);
+    const balance  = Math.max(0, totalAmount - tendered);
+
+    let status = 'completed';
+    if (balance > 0) {
+      if (!customerId) throw new Error('Customer is required for credit sales');
+      status = paid > 0 ? 'partially_paid' : 'unpaid';
+    }
+
+    await sale.update({ 
+      totalAmount, 
+      change,
+      paidAmount: paid,
+      balanceDue: balance,
+      status
+    }, { transaction });
 
     // Update customer stats if linked
     if (customerId) {
@@ -186,6 +202,54 @@ exports.refundSale = async (req, res) => {
     await transaction.commit();
 
     res.json({ message: 'Sale refunded successfully', sale });
+  } catch (error) {
+    await transaction.rollback();
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// @desc    Add a payment to an unpaid or partially paid sale
+exports.addPayment = async (req, res) => {
+  const transaction = await sequelize.transaction();
+  try {
+    const { amount, paymentMethod } = req.body;
+    const sale = await Sale.findByPk(req.params.id, { transaction });
+
+    if (!sale) return res.status(404).json({ message: 'Sale not found' });
+    
+    const allowedStatuses = ['unpaid', 'partially_paid'];
+    if (!allowedStatuses.includes(sale.status)) {
+      return res.status(400).json({ message: `Cannot add payment to a sale with status '${sale.status}'` });
+    }
+
+    const currentPaid = parseFloat(sale.paidAmount);
+    const total = parseFloat(sale.totalAmount);
+    const paymentAmount = parseFloat(amount);
+
+    const newPaidAmount = currentPaid + paymentAmount;
+    const newBalanceDue = Math.max(0, total - newPaidAmount);
+    const newStatus = newBalanceDue <= 0 ? 'completed' : 'partially_paid';
+
+    await sale.update({
+      paidAmount: Math.min(newPaidAmount, total),
+      balanceDue: newBalanceDue,
+      status: newStatus,
+      // If it was 'credit' before, we might want to update the last payment method, 
+      // but usually we just keep track of the initial one or track payments separately.
+      // For simplicity, we'll just update the status and amounts.
+    }, { transaction });
+
+    await transaction.commit();
+
+    const updatedSale = await Sale.findByPk(sale.id, {
+      include: [
+        { model: SaleItem, include: [Product] },
+        { model: User, attributes: ['id', 'username'] },
+        { model: Customer, attributes: ['id', 'name'], required: false }
+      ]
+    });
+
+    res.json({ message: 'Payment recorded successfully', sale: updatedSale });
   } catch (error) {
     await transaction.rollback();
     res.status(400).json({ message: error.message });

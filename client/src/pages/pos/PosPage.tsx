@@ -1,12 +1,12 @@
 import { useState, useMemo, useEffect } from 'react'
 import {
   Search, Plus, Minus, Trash2, ShoppingBag,
-  Tag, Hash, ChevronDown, X, Loader2, Barcode,
+  Tag, Hash, ChevronDown, X, Loader2, Barcode, User as UserIcon,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { normalizeBarcode } from '@/lib/barcode'
 import { useCartStore } from '@/store/cartStore'
-import type { Product } from '@/types'
+import type { Product, Customer } from '@/types'
 import PaymentModal from './PaymentModal'
 import api from '@/lib/api'
 
@@ -25,6 +25,12 @@ export default function PosPage() {
   const [scanning, setScanning]           = useState(false)
   const [scanMessage, setScanMessage]     = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
+  // Customer selection
+  const [customers, setCustomers]         = useState<Customer[]>([])
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
+  const [showCustomerSearch, setShowCustomerSearch] = useState(false)
+  const [customerSearch, setCustomerSearch] = useState('')
+
   const { items, addItem, removeItem, updateQty, clearCart, setDiscount, discount, subtotal, tax, total } = useCartStore()
 
   useEffect(() => {
@@ -37,6 +43,10 @@ export default function PosPage() {
       })
       .catch(console.error)
       .finally(() => setLoading(false))
+
+    api.get('/customers', { params: { limit: 500 } })
+      .then(({ data }) => setCustomers(data.customers))
+      .catch(console.error)
   }, [])
 
   const filtered = useMemo(() =>
@@ -49,6 +59,14 @@ export default function PosPage() {
       return matchSearch && matchCategory
     }),
     [products, search, category]
+  )
+
+  const filteredCustomers = useMemo(() =>
+    customers.filter(c =>
+      c.name.toLowerCase().includes(customerSearch.toLowerCase()) ||
+      (c.phone ?? '').includes(customerSearch)
+    ),
+    [customers, customerSearch]
   )
 
   const itemCount = items.reduce((s, i) => s + i.quantity, 0)
@@ -103,12 +121,12 @@ export default function PosPage() {
     setShowPayment(false)
     clearCart()
     setDiscountInput('')
+    setSelectedCustomer(null)
   }
 
   return (
     <>
       <div className="flex h-[calc(100vh-64px)] overflow-hidden">
-
         {/* ── Left: Product Panel ─────────────────────────────────────────── */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[var(--sf-bg)]">
 
@@ -176,7 +194,7 @@ export default function PosPage() {
                 <span className="text-sm">Loading products…</span>
               </div>
             ) : filtered.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-3">
+              <div className="h-full flex flex-col items-center justify-center text-gray-300 gap-3">
                 <ShoppingBag size={48} strokeWidth={1.2} />
                 <p className="text-sm">No products found</p>
               </div>
@@ -235,8 +253,6 @@ export default function PosPage() {
             )}
           </div>
         </div>
-
-        {/* ── Right: Cart Panel ───────────────────────────────────────────── */}
         <aside className="w-[360px] xl:w-[400px] shrink-0 bg-white flex flex-col border-l border-gray-100">
 
           <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
@@ -259,6 +275,80 @@ export default function PosPage() {
                 <Trash2 size={16} />
               </button>
             </div>
+          </div>
+
+          {/* Customer Selection */}
+          <div className="px-4 py-3 border-b border-gray-50">
+            {selectedCustomer ? (
+              <div className="flex items-center justify-between bg-orange-50 border border-orange-100 rounded-xl px-4 py-2.5">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[var(--sf-orange)] flex items-center justify-center text-white">
+                    <UserIcon size={14} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[var(--sf-text)]">{selectedCustomer.name}</p>
+                    <p className="text-[10px] text-orange-600">{selectedCustomer.phone || 'No phone'}</p>
+                  </div>
+                </div>
+                <button 
+                  onClick={() => setSelectedCustomer(null)}
+                  className="p-1 hover:bg-orange-100 rounded-md text-orange-400 transition-colors"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <button
+                  onClick={() => setShowCustomerSearch(!showCustomerSearch)}
+                  className="w-full flex items-center justify-between px-4 py-2.5 bg-gray-50 border border-gray-100 rounded-xl text-gray-400 hover:bg-gray-100 transition-all"
+                >
+                  <div className="flex items-center gap-2">
+                    <UserIcon size={14} />
+                    <span className="text-xs font-medium">Select Customer (Optional)</span>
+                  </div>
+                  <ChevronDown size={14} className={cn('transition-transform', showCustomerSearch && 'rotate-180')} />
+                </button>
+
+                {showCustomerSearch && (
+                  <div className="absolute top-full left-0 right-0 mt-1 z-20 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden animate-in fade-in slide-in-from-top-2">
+                    <div className="p-2 border-b border-gray-50">
+                      <div className="relative">
+                        <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-300" size={12} />
+                        <input
+                          type="text"
+                          placeholder="Search customers..."
+                          value={customerSearch}
+                          onChange={e => setCustomerSearch(e.target.value)}
+                          className="w-full pl-8 pr-3 py-1.5 text-xs bg-gray-50 rounded-lg outline-none focus:bg-white focus:ring-1 focus:ring-[var(--sf-orange)]"
+                          autoFocus
+                        />
+                      </div>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto">
+                      {filteredCustomers.length === 0 ? (
+                        <p className="p-4 text-center text-[10px] text-gray-400">No customers found</p>
+                      ) : (
+                        filteredCustomers.map(c => (
+                          <button
+                            key={c.id}
+                            onClick={() => {
+                              setSelectedCustomer(c)
+                              setShowCustomerSearch(false)
+                              setCustomerSearch('')
+                            }}
+                            className="w-full text-left px-4 py-2 hover:bg-orange-50 transition-colors border-b border-gray-50 last:border-0"
+                          >
+                            <p className="text-xs font-bold text-[var(--sf-text)]">{c.name}</p>
+                            <p className="text-[10px] text-gray-400">{c.phone || 'No phone'}</p>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2">
@@ -382,6 +472,7 @@ export default function PosPage() {
           total={total()}
           cartItems={items}
           discount={discount}
+          customerId={selectedCustomer?.id}
           onClose={() => setShowPayment(false)}
           onComplete={handlePaymentComplete}
         />

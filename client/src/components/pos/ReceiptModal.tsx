@@ -74,102 +74,115 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
         </div>
 
         {/* Receipt body */}
-        <div className="flex-1 overflow-y-auto px-6 py-4">
-          <div ref={printRef} className="font-mono text-xs text-gray-800 space-y-1">
+        <div className="flex-1 overflow-y-auto px-6 py-6 bg-gray-50/30">
+          <div ref={printRef} className="bg-white p-6 shadow-sm border border-gray-100 rounded-xl font-mono text-[10px] text-gray-800 space-y-3">
             {/* Store header */}
-            <div className="center text-center space-y-0.5 mb-3">
-              <img src="/poslogo.png" alt="Logo" className="h-12 mx-auto mb-2 object-contain grayscale" />
-              <p className="bold font-bold text-base text-[var(--sf-blue)]">INTMAX POS</p>
-              <p className="text-gray-500 text-[10px]">Your Business Address Here</p>
-              <p className="text-gray-500 text-[10px]">Tel: +254 700 000 000</p>
+            <div className="center text-center space-y-1">
+              <div className="bg-[#222659] p-2 rounded-lg inline-block mb-1">
+                <img src="/poslogo.png" alt="Logo" className="h-10 w-24 object-contain" />
+              </div>
+              <p className="bold font-bold text-sm text-[#222659] tracking-tight">INTMAX POS</p>
+              <p className="text-gray-400 text-[9px] uppercase tracking-wider">{BRAND_ADDR}</p>
+              <p className="text-gray-400 text-[9px]">Tel: {BRAND_PHONE}</p>
             </div>
 
-            <div className="border-t border-dashed border-gray-300 my-2" />
+            <div className="border-t border-dashed border-gray-200 my-3" />
 
             {/* Meta */}
-            <div className="space-y-0.5 text-[11px]">
+            <div className="space-y-1 text-[10px]">
               <div className="flex justify-between">
-                <span className="text-gray-500">Receipt No:</span>
-                <span className="font-bold">#{sale.id.slice(-8).toUpperCase()}</span>
+                <span className="text-gray-400">Receipt No:</span>
+                <span className="font-bold text-[var(--sf-text)]">#{sale.id.slice(-8).toUpperCase()}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-500">Date:</span>
-                <span>{formatDate(sale.createdAt)}</span>
+                <span className="text-gray-400">Date:</span>
+                <span className="text-[var(--sf-text)]">{formatDate(sale.createdAt)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-500">Cashier:</span>
-                <span>{sale.User?.username ?? '—'}</span>
+                <span className="text-gray-400">Cashier:</span>
+                <span className="text-[var(--sf-text)]">{sale.User?.username ?? '—'}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-500">Payment:</span>
-                <span className="uppercase font-semibold">{sale.paymentMethod}</span>
+                <span className="text-gray-400">Payment:</span>
+                <span className="uppercase font-bold text-[var(--sf-text)]">{sale.paymentMethod}</span>
               </div>
               {sale.Customer && (
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Customer:</span>
-                  <span>{sale.Customer.name}</span>
+                  <span className="text-gray-400">Customer:</span>
+                  <span className="text-[var(--sf-text)] font-bold">{sale.Customer.name}</span>
                 </div>
               )}
             </div>
 
-            <div className="border-t border-dashed border-gray-300 my-2" />
+            <div className="border-t border-dashed border-gray-200 my-3" />
 
             {/* Items */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[10px] text-gray-400 font-bold uppercase">
-                <span className="flex-1">Item</span>
+            <div className="space-y-2">
+              <div className="flex justify-between text-[9px] text-gray-400 font-black uppercase tracking-widest pb-1 border-b border-gray-50">
+                <span className="flex-1">Item Description</span>
                 <span className="w-8 text-center">Qty</span>
-                <span className="w-20 text-right">Total</span>
+                <span className="w-20 text-right">Amount</span>
               </div>
               {(sale.SaleItems ?? []).map((item, i) => (
                 <div key={i} className="space-y-0.5">
                   <div className="flex justify-between items-start gap-1">
-                    <span className="flex-1 font-medium text-[11px] leading-tight">{item.Product?.name ?? `Product #${item.productId.slice(-6)}`}</span>
-                    <span className="w-8 text-center text-[11px] text-gray-500">{item.quantity}</span>
-                    <span className="w-20 text-right text-[11px] font-bold">{formatCurrency(Number(item.totalPrice))}</span>
+                    <span className="flex-1 font-bold text-[10px] leading-tight text-[var(--sf-text)]">{item.Product?.name ?? `Product #${item.productId.slice(-6)}`}</span>
+                    <span className="w-8 text-center text-gray-500 font-bold">{item.quantity}</span>
+                    <span className="w-20 text-right font-black text-[var(--sf-text)]">{formatCurrency(Number(item.totalPrice))}</span>
                   </div>
-                  <p className="text-[10px] text-gray-400 pl-0">{formatCurrency(Number(item.unitPrice))} each</p>
+                  <p className="text-[9px] text-gray-400">{formatCurrency(Number(item.unitPrice))} each</p>
                 </div>
               ))}
             </div>
 
-            <div className="border-t border-dashed border-gray-300 my-2" />
+            <div className="border-t border-dashed border-gray-200 my-3" />
 
             {/* Totals */}
-            <div className="space-y-1 text-[11px]">
-              <div className="flex justify-between text-gray-500">
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-gray-400 font-bold">
                 <span>Subtotal</span>
-                <span>{formatCurrency(subtotal)}</span>
+                <span className="text-[var(--sf-text)]">{formatCurrency(subtotal)}</span>
               </div>
-              <div className="flex justify-between text-gray-500">
+              <div className="flex justify-between text-gray-400 font-bold">
                 <span>VAT (12%)</span>
-                <span>{formatCurrency(vat)}</span>
+                <span className="text-[var(--sf-text)]">{formatCurrency(vat)}</span>
               </div>
-              <div className="flex justify-between font-black text-sm text-[var(--sf-text)] pt-1 border-t border-gray-200">
+              
+              <div className="flex justify-between font-black text-xs text-white bg-[#222659] px-2 py-1.5 rounded-lg mt-2">
                 <span>TOTAL</span>
-                <span className="text-[var(--sf-orange)]">{formatCurrency(Number(sale.totalAmount))}</span>
+                <span>{formatCurrency(Number(sale.totalAmount))}</span>
               </div>
-              {sale.amountTendered && (
-                <div className="flex justify-between text-gray-500">
-                  <span>Tendered</span>
-                  <span>{formatCurrency(Number(sale.amountTendered))}</span>
+
+              {sale.status === 'unpaid' || sale.status === 'partially_paid' ? (
+                <div className="flex justify-between font-black text-orange-600 bg-orange-50 px-2 py-1.5 rounded-lg border border-orange-100">
+                  <span className="text-[9px] uppercase mt-0.5">Balance Due</span>
+                  <span>{formatCurrency(Number(sale.balanceDue))}</span>
                 </div>
-              )}
-              {(change ?? 0) > 0 && (
-                <div className="flex justify-between font-bold text-green-600">
-                  <span>Change</span>
-                  <span>{formatCurrency(change ?? 0)}</span>
-                </div>
+              ) : (
+                <>
+                  {sale.amountTendered && sale.paymentMethod !== 'credit' && (
+                    <div className="flex justify-between text-gray-400 font-bold text-[9px]">
+                      <span>Tendered</span>
+                      <span className="text-[var(--sf-text)]">{formatCurrency(Number(sale.amountTendered))}</span>
+                    </div>
+                  )}
+                  {(change ?? 0) > 0 && (
+                    <div className="flex justify-between font-black text-green-600">
+                      <span>Change Due</span>
+                      <span>{formatCurrency(change ?? 0)}</span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
-            <div className="border-t border-dashed border-gray-300 my-2" />
+            <div className="border-t border-dashed border-gray-200 my-4" />
 
             {/* Footer */}
-            <div className="text-center text-[10px] text-gray-400 space-y-0.5 pt-1">
+            <div className="text-center text-[9px] text-gray-400 space-y-1 pt-1 italic">
               <p>Thank you for shopping with us!</p>
               <p>Goods once sold are not returnable</p>
-              <p className="font-bold text-gray-500 mt-1">*** INTMAX POS ***</p>
+              <p className="font-black text-[#222659] not-italic mt-2 tracking-tighter">*** INTMAX POS ***</p>
             </div>
           </div>
         </div>

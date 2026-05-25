@@ -44,9 +44,9 @@ const productSchemas = {
 
 const saleSchemas = {
   create: Joi.object({
-    paymentMethod: Joi.string().valid('cash', 'card', 'm-pesa', 'other').required(),
+    paymentMethod: Joi.string().valid('cash', 'card', 'm-pesa', 'credit', 'other').required(),
     customerId: Joi.string().uuid(),
-    amountTendered: Joi.number().positive(),
+    amountTendered: Joi.number().min(0),
     notes: Joi.string().allow(''),
     items: Joi.array().items(
       Joi.object({

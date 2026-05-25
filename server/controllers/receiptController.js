@@ -46,20 +46,16 @@ function buildReceipt(doc, sale) {
   let   y   = 50;
 
   // ── Header ──
-  // Logo centered — fit within receipt width, max 120px wide
-  const logoW = 120;
+  const logoW = 110;
+  const logoH = 45;
   const logoX = L + (W - logoW) / 2;
   
   if (LOGO_BUFFER) {
     try {
-      // Add a clean white background area for the logo to ensure visibility 
-      doc.roundedRect(logoX - 5, y - 5, logoW + 10, 50, 8).fill('#ffffff');
-      
-      // IMPORTANT: Reset fill color to black for text/other elements
-      doc.fillColor('#000000');
-      
-      doc.image(LOGO_BUFFER, logoX, y, { width: logoW });
-      y += 50; // increased padding
+      // Use #222659 as requested for the logo background
+      doc.roundedRect(logoX - 5, y - 5, logoW + 10, logoH + 10, 8).fill('#222659');
+      doc.image(LOGO_BUFFER, logoX, y, { width: logoW, height: logoH });
+      y += logoH + 20; 
     } catch (err) {
       console.error('Error rendering logo buffer in buildReceipt:', err);
       doc.fillColor('#000000').fontSize(18).font('Helvetica-Bold')
@@ -71,6 +67,7 @@ function buildReceipt(doc, sale) {
        .text(BRAND_NAME, L, y, { width: W, align: 'center', lineBreak: false });
     y += 24;
   }
+
   doc.fillColor('#000000').fontSize(9).font('Helvetica')
      .text(BRAND_ADDR, L, y, { width: W, align: 'center', lineBreak: false });
   y += 13;
@@ -79,7 +76,7 @@ function buildReceipt(doc, sale) {
   dashedLineAt(doc, L, R, y); y += 10;
 
   // ── Meta rows ──
-  doc.fontSize(9);
+  doc.fontSize(9).font('Helvetica');
   y = metaRowAt(doc, L, W, y, ROW, 'Receipt No:', `#${sale.id.slice(-8).toUpperCase()}`);
   y = metaRowAt(doc, L, W, y, ROW, 'Date:', sale.createdAt.toLocaleString('en-KE'));
   y = metaRowAt(doc, L, W, y, ROW, 'Cashier:', sale.User?.username ?? '—');
@@ -107,6 +104,15 @@ function buildReceipt(doc, sale) {
   let subtotal = 0;
   for (const item of sale.SaleItems) {
     const name = item.Product?.name ?? `Product #${item.productId.slice(-6)}`;
+    
+    // Check for page overflow
+    if (y > doc.page.height - 100) {
+      doc.addPage();
+      y = 50;
+      // Repeat header or just line?
+      dashedLineAt(doc, L, R, y); y += 10;
+    }
+
     doc.text(name,                    CX.item,  y, { width: CW.item,  lineBreak: false });
     doc.text(String(item.quantity),   CX.qty,   y, { width: CW.qty,   align: 'center', lineBreak: false });
     doc.text(fmtKsh(item.unitPrice),  CX.price, y, { width: CW.price, align: 'right',  lineBreak: false });
@@ -125,10 +131,19 @@ function buildReceipt(doc, sale) {
   doc.font('Helvetica').fontSize(9);
   y = metaRowAt(doc, L, W, y, ROW, 'Subtotal:', fmtKsh(subtotal));
   y = metaRowAt(doc, L, W, y, ROW, `VAT (${VAT_RATE * 100}%):`, fmtKsh(vat));
+  
+  y += 5;
   doc.font('Helvetica-Bold').fontSize(11);
   y = metaRowAt(doc, L, W, y, 20, 'TOTAL:', fmtKsh(total));
+  
   doc.font('Helvetica').fontSize(9);
-  if (sale.amountTendered) {
+  if (sale.status === 'unpaid' || sale.status === 'partially_paid') {
+    doc.fillColor('#e65100').font('Helvetica-Bold');
+    y = metaRowAt(doc, L, W, y, ROW, 'BALANCE DUE:', fmtKsh(sale.balanceDue));
+    doc.fillColor('#000000').font('Helvetica');
+  }
+
+  if (sale.amountTendered && sale.paymentMethod !== 'credit') {
     y = metaRowAt(doc, L, W, y, ROW, 'Tendered:', fmtKsh(sale.amountTendered));
   }
   if (sale.change && parseFloat(sale.change) > 0) {
@@ -159,12 +174,8 @@ function buildInvoice(doc, sale) {
   
   if (LOGO_BUFFER) {
     try {
-      // Add a white rounded background for the logo to make it visible on the dark header
-      doc.roundedRect(L + 12, 46, 58, 58, 8).fill('#ffffff');
-      
-      // IMPORTANT: Reset fill color
-      doc.fillColor('#000000');
-      
+      // Use #222659 for the logo container as well
+      doc.roundedRect(L + 12, 46, 58, 58, 8).fill('#ffffff'); // keeping white bg for logo readability
       doc.image(LOGO_BUFFER, L + 16, 50, { height: 50 });
     } catch (err) {
       console.error('Error rendering logo buffer in buildInvoice:', err);
@@ -176,11 +187,11 @@ function buildInvoice(doc, sale) {
        .text(BRAND_NAME, L + 16, 55, { width: 200 });
   }
   doc.fontSize(8).font('Helvetica').fillColor('rgba(255,255,255,0.7)')
-     .text(BRAND_ADDR, L + 16, 82)
-     .text(`${BRAND_PHONE}  |  ${BRAND_EMAIL}`, L + 16, 93);
+     .text(BRAND_ADDR, L + 80, 55)
+     .text(`${BRAND_PHONE}  |  ${BRAND_EMAIL}`, L + 80, 66);
 
   // INVOICE label
-  doc.fillColor('#f26323').fontSize(28).font('Helvetica-Bold')
+  doc.fillColor('#ffffff').fontSize(28).font('Helvetica-Bold')
      .text('INVOICE', R - 130, 52, { width: 130, align: 'right' });
   doc.fillColor('#ffffff').fontSize(9).font('Helvetica')
      .text(`#INV-${sale.id.slice(-8).toUpperCase()}`, R - 130, 88, { width: 130, align: 'right' });
@@ -255,14 +266,31 @@ function buildInvoice(doc, sale) {
   doc.fillColor('#000000').fontSize(9).font('Helvetica');
   totalsRow(doc, TX, y,      TW, 'Subtotal',                fmtKsh(subtotal));
   totalsRow(doc, TX, y + 16, TW, `VAT (${VAT_RATE * 100}%)`, fmtKsh(vat));
-  if (sale.amountTendered) totalsRow(doc, TX, y + 32, TW, 'Amount Tendered', fmtKsh(sale.amountTendered));
-  if (sale.change && parseFloat(sale.change) > 0) totalsRow(doc, TX, y + 48, TW, 'Change', fmtKsh(sale.change));
+  
+  let currentY = y + 32;
+  if (sale.status === 'unpaid' || sale.status === 'partially_paid') {
+    totalsRow(doc, TX, currentY, TW, 'Amount Paid', fmtKsh(sale.paidAmount));
+    currentY += 16;
+  } else if (sale.amountTendered && sale.paymentMethod !== 'credit') {
+    totalsRow(doc, TX, currentY, TW, 'Amount Tendered', fmtKsh(sale.amountTendered));
+    currentY += 16;
+    if (sale.change && parseFloat(sale.change) > 0) {
+      totalsRow(doc, TX, currentY, TW, 'Change', fmtKsh(sale.change));
+      currentY += 16;
+    }
+  }
 
-  const totalY = y + (sale.amountTendered ? 64 : 32);
-  doc.rect(TX, totalY, TW, 28).fill('#f26323');
-  doc.fillColor('#ffffff').fontSize(11).font('Helvetica-Bold')
-     .text('TOTAL DUE', TX + 10, totalY + 8, { width: 90 });
-  doc.text(fmtKsh(total), TX + 100, totalY + 8, { width: TW - 110, align: 'right' });
+  const totalY = currentY + 8;
+  doc.rect(TX, totalY, TW, 28).fill('#222659');
+  doc.fillColor('#ffffff').fontSize(11).font('Helvetica-Bold');
+  
+  if (sale.status === 'unpaid' || sale.status === 'partially_paid') {
+    doc.text('BALANCE DUE', TX + 10, totalY + 8, { width: 90 });
+    doc.text(fmtKsh(sale.balanceDue), TX + 100, totalY + 8, { width: TW - 110, align: 'right' });
+  } else {
+    doc.text('TOTAL PAID', TX + 10, totalY + 8, { width: 90 });
+    doc.text(fmtKsh(total), TX + 100, totalY + 8, { width: TW - 110, align: 'right' });
+  }
 
   // Footer
   const footerY = doc.page.height - 60;

@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { X, Banknote, CreditCard, Smartphone, CheckCircle2, Phone, Loader2, Receipt } from 'lucide-react'
+import { X, Banknote, CreditCard, Smartphone, CheckCircle2, Phone, Loader2, Receipt, Users } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import type { CartItem, Sale } from '@/types'
 import api from '@/lib/api'
 import ReceiptModal from '@/components/pos/ReceiptModal'
 
-type PaymentMethod = 'cash' | 'card' | 'm-pesa'
+type PaymentMethod = 'cash' | 'card' | 'm-pesa' | 'credit'
 
 interface Props {
   total: number
   cartItems: CartItem[]
   discount: number
+  customerId?: string
   onClose: () => void
   onComplete: () => void
 }
@@ -18,12 +19,13 @@ interface Props {
 const QUICK_CASH = [20, 50, 100, 200, 500, 1000]
 
 const METHODS: { id: PaymentMethod; label: string; icon: React.ElementType; color: string }[] = [
-  { id: 'cash',   label: 'Cash',   icon: Banknote,   color: 'bg-green-600' },
-  { id: 'm-pesa', label: 'M-Pesa', icon: Smartphone, color: 'bg-[#43b02a]' },
-  { id: 'card',   label: 'Card',   icon: CreditCard, color: 'bg-blue-600'  },
+  { id: 'cash',   label: 'Cash',      icon: Banknote,   color: 'bg-green-600' },
+  { id: 'm-pesa', label: 'M-Pesa',    icon: Smartphone, color: 'bg-[#43b02a]' },
+  { id: 'card',   label: 'Card',      icon: CreditCard, color: 'bg-blue-600'  },
+  { id: 'credit', label: 'On Credit', icon: Users,      color: 'bg-orange-600' },
 ]
 
-export default function PaymentModal({ total, cartItems, discount, onClose, onComplete }: Props) {
+export default function PaymentModal({ total, cartItems, discount, customerId, onClose, onComplete }: Props) {
   const [method, setMethod]         = useState<PaymentMethod>('cash')
   const [cashInput, setCashInput]   = useState('')
   const [phone, setPhone]           = useState('')
@@ -35,10 +37,11 @@ export default function PaymentModal({ total, cartItems, discount, onClose, onCo
   const cashReceived = parseFloat(cashInput) || 0
   const change       = Math.max(0, cashReceived - total)
 
-  const isCashValid  = method === 'cash'   && cashReceived >= total
-  const isMpesaValid = method === 'm-pesa' && phone.length >= 10
-  const isCardValid  = method === 'card'
-  const canConfirm   = isCashValid || isMpesaValid || isCardValid
+  const isCashValid   = method === 'cash'   && cashReceived >= total
+  const isMpesaValid  = method === 'm-pesa' && phone.length >= 10
+  const isCardValid   = method === 'card'
+  const isCreditValid = method === 'credit' && !!customerId
+  const canConfirm    = isCashValid || isMpesaValid || isCardValid || isCreditValid
 
   const handleConfirm = async () => {
     if (!canConfirm) return
@@ -51,14 +54,17 @@ export default function PaymentModal({ total, cartItems, discount, onClose, onCo
         await new Promise(r => setTimeout(r, 2500))
       }
 
-      const { data } = await api.post('/sales', {
+      const payload = {
         paymentMethod: method,
-        amountTendered: method === 'cash' ? cashReceived : total,
+        amountTendered: (method === 'cash' || method === 'credit') ? cashReceived : total,
+        customerId: customerId || null,
         items: cartItems.map(i => ({
           productId: i.product.id,
           quantity:  i.quantity,
         })),
-      })
+      }
+
+      const { data } = await api.post('/sales', payload)
 
       setCompletedSale(data)
       setStatus('success')
@@ -164,10 +170,12 @@ export default function PaymentModal({ total, cartItems, discount, onClose, onCo
           )}
 
           <div className="min-h-[180px] flex flex-col justify-center">
-            {method === 'cash' && (
+            {(method === 'cash' || method === 'credit') && (
               <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Cash Received</label>
+                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">
+                    {method === 'credit' ? 'Down Payment (Optional)' : 'Cash Received'}
+                  </label>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-gray-400 text-lg">Ksh</span>
                     <input
@@ -182,25 +190,45 @@ export default function PaymentModal({ total, cartItems, discount, onClose, onCo
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  {QUICK_CASH.filter(v => v >= total || v === 50 || v === 100).slice(0, 6).map(val => (
-                    <button
-                      key={val}
-                      onClick={() => setCashInput(String(val))}
-                      className="py-2.5 text-xs font-bold rounded-xl bg-gray-50 hover:bg-[var(--sf-orange)]/10 hover:text-[var(--sf-orange)] transition-colors border border-gray-100"
-                    >
-                      {val.toLocaleString()}
-                    </button>
-                  ))}
-                </div>
+                {method === 'cash' && (
+                  <>
+                    <div className="grid grid-cols-3 gap-2">
+                      {QUICK_CASH.filter(v => v >= total || v === 50 || v === 100).slice(0, 6).map(val => (
+                        <button
+                          key={val}
+                          onClick={() => setCashInput(String(val))}
+                          className="py-2.5 text-xs font-bold rounded-xl bg-gray-50 hover:bg-[var(--sf-orange)]/10 hover:text-[var(--sf-orange)] transition-colors border border-gray-100"
+                        >
+                          {val.toLocaleString()}
+                        </button>
+                      ))}
+                    </div>
 
-                {cashReceived > 0 && (
-                  <div className={cn(
-                    'flex justify-between items-center px-4 py-3 rounded-xl text-sm font-bold',
-                    isCashValid ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
-                  )}>
-                    <span>{isCashValid ? 'Change Due' : 'Insufficient Amount'}</span>
-                    {isCashValid && <span className="text-lg font-black">{formatCurrency(change)}</span>}
+                    {cashReceived > 0 && (
+                      <div className={cn(
+                        'flex justify-between items-center px-4 py-3 rounded-xl text-sm font-bold',
+                        isCashValid ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
+                      )}>
+                        <span>{isCashValid ? 'Change Due' : 'Insufficient Amount'}</span>
+                        {isCashValid && <span className="text-lg font-black">{formatCurrency(change)}</span>}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {method === 'credit' && (
+                  <div className="bg-orange-50 border border-orange-100 rounded-2xl p-4 flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-full bg-orange-600 flex items-center justify-center shrink-0 text-white">
+                      <Users size={16} />
+                    </div>
+                    <div>
+                      <p className="text-xs text-orange-900 font-bold">Credit Transaction</p>
+                      {customerId ? (
+                        <p className="text-[10px] text-orange-600 mt-0.5">Balance of {formatCurrency(Math.max(0, total - cashReceived))} will be added to customer debt.</p>
+                      ) : (
+                        <p className="text-[10px] text-red-600 font-bold mt-0.5">Please select a customer in the POS sidebar first.</p>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

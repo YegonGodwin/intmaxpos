@@ -3,29 +3,33 @@ import {
   Search, Download, ChevronRight, Printer,
   RotateCcw, CheckCircle2, Clock, XCircle,
   AlertCircle, X, Banknote, CreditCard, Smartphone,
-  TrendingUp, ShoppingBag, RefreshCw, Loader2, FileText,
+  TrendingUp, ShoppingBag, RefreshCw, Loader2, FileText, Users,
 } from 'lucide-react'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import type { Sale } from '@/types'
 import api from '@/lib/api'
 import InvoiceModal from '@/components/orders/InvoiceModal'
 import ReceiptModal from '@/components/pos/ReceiptModal'
+import PaymentRecordModal from '@/components/orders/PaymentRecordModal'
 
 const STATUS_CONFIG = {
-  completed: { bg: 'bg-green-50',  text: 'text-green-700',  icon: CheckCircle2 },
-  refunded:  { bg: 'bg-amber-50',  text: 'text-amber-700',  icon: RefreshCw    },
-  cancelled: { bg: 'bg-red-50',    text: 'text-red-600',    icon: XCircle      },
-  pending:   { bg: 'bg-gray-100',  text: 'text-gray-600',   icon: Clock        },
+  completed:      { bg: 'bg-green-50',  text: 'text-green-700',  icon: CheckCircle2 },
+  partially_paid: { bg: 'bg-blue-50',   text: 'text-blue-700',   icon: Clock        },
+  unpaid:         { bg: 'bg-red-50',    text: 'text-red-700',    icon: AlertCircle  },
+  refunded:       { bg: 'bg-amber-50',  text: 'text-amber-700',  icon: RefreshCw    },
+  cancelled:      { bg: 'bg-red-50',    text: 'text-red-600',    icon: XCircle      },
+  pending:        { bg: 'bg-gray-100',  text: 'text-gray-600',   icon: Clock        },
 }
 
 const PAYMENT_CONFIG: Record<string, { icon: React.ElementType; label: string }> = {
   cash:    { icon: Banknote,   label: 'Cash'   },
   card:    { icon: CreditCard, label: 'Card'   },
   'm-pesa':{ icon: Smartphone, label: 'M-Pesa' },
+  credit:  { icon: Users,      label: 'On Credit' },
   other:   { icon: Banknote,   label: 'Other'  },
 }
 
-type StatusFilter = 'all' | 'completed' | 'refunded' | 'cancelled'
+type StatusFilter = 'all' | 'completed' | 'partially_paid' | 'unpaid' | 'refunded' | 'cancelled'
 
 export default function OrdersPage() {
   const [sales, setSales]                 = useState<Sale[]>([])
@@ -36,6 +40,7 @@ export default function OrdersPage() {
   const [refunding, setRefunding]         = useState(false)
   const [invoiceSaleId, setInvoiceSaleId] = useState<string | null>(null)
   const [receiptSale, setReceiptSale]     = useState<Sale | null>(null)
+  const [recordPaymentSale, setRecordPaymentSale] = useState<Sale | null>(null)
 
   const fetchSales = useCallback(async () => {
     setLoading(true)
@@ -210,6 +215,7 @@ export default function OrdersPage() {
             refunding={refunding}
             onPrintReceipt={() => setReceiptSale(selectedOrder)}
             onViewInvoice={() => setInvoiceSaleId(selectedOrder.id)}
+            onRecordPayment={() => setRecordPaymentSale(selectedOrder)}
           />
         )}
       </aside>
@@ -219,6 +225,13 @@ export default function OrdersPage() {
       )}
       {receiptSale && (
         <ReceiptModal sale={receiptSale} onClose={() => setReceiptSale(null)} />
+      )}
+      {recordPaymentSale && (
+        <PaymentRecordModal 
+          sale={recordPaymentSale} 
+          onClose={() => setRecordPaymentSale(null)} 
+          onSuccess={() => { setRecordPaymentSale(null); fetchSales(); setSelectedOrder(null); }}
+        />
       )}
     </div>
   )
@@ -240,14 +253,16 @@ function StatCard({ icon: Icon, iconBg, iconColor, label, value }: {
   )
 }
 
-function OrderDetail({ order, onClose, onRefund, refunding, onPrintReceipt, onViewInvoice }: {
+function OrderDetail({ order, onClose, onRefund, refunding, onPrintReceipt, onViewInvoice, onRecordPayment }: {
   order: Sale; onClose: () => void; onRefund: (id: string) => void; refunding: boolean
-  onPrintReceipt: () => void; onViewInvoice: () => void
+  onPrintReceipt: () => void; onViewInvoice: () => void; onRecordPayment: () => void
 }) {
   const s = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending
   const StatusIcon = s.icon
   const subtotal = (order.SaleItems ?? []).reduce((sum, i) => sum + Number(i.totalPrice), 0)
   const vat = subtotal * 0.12
+
+  const isUnpaid = order.status === 'unpaid' || order.status === 'partially_paid'
 
   return (
     <>
@@ -260,6 +275,25 @@ function OrderDetail({ order, onClose, onRefund, refunding, onPrintReceipt, onVi
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        {isUnpaid && (
+          <div className="bg-orange-50 border border-orange-100 rounded-2xl p-4 space-y-3">
+            <div className="flex justify-between items-center">
+              <p className="text-[10px] text-orange-400 font-bold uppercase tracking-wider">Outstanding Balance</p>
+              <span className="text-lg font-black text-orange-600">{formatCurrency(Number(order.balanceDue))}</span>
+            </div>
+            <div className="flex justify-between text-[10px] text-orange-400 font-bold uppercase">
+              <span>Paid: {formatCurrency(Number(order.paidAmount))}</span>
+              <span>Total: {formatCurrency(Number(order.totalAmount))}</span>
+            </div>
+            <button
+              onClick={onRecordPayment}
+              className="w-full py-2.5 bg-orange-600 text-white rounded-xl text-xs font-bold hover:bg-orange-700 transition-colors flex items-center justify-center gap-2"
+            >
+              <Banknote size={14} /> Record Payment
+            </button>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-gray-50 rounded-xl p-3">
             <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1">Status</p>

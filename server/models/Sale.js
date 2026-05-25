@@ -12,12 +12,24 @@ const Sale = sequelize.define('Sale', {
     allowNull: false
   },
   paymentMethod: {
-    type: DataTypes.ENUM('cash', 'card', 'm-pesa', 'other'),
+    type: DataTypes.ENUM('cash', 'card', 'm-pesa', 'credit', 'other'),
     defaultValue: 'cash'
   },
   status: {
-    type: DataTypes.ENUM('completed', 'refunded', 'cancelled'),
+    type: DataTypes.ENUM('completed', 'refunded', 'cancelled', 'partially_paid', 'unpaid'),
     defaultValue: 'completed'
+  },
+  paidAmount: {
+    type: DataTypes.DECIMAL(10, 2),
+    defaultValue: 0
+  },
+  balanceDue: {
+    type: DataTypes.DECIMAL(10, 2),
+    defaultValue: 0
+  },
+  dueDate: {
+    type: DataTypes.DATE,
+    allowNull: true
   },
   amountTendered: {
     type: DataTypes.DECIMAL(10, 2)
