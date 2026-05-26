@@ -31,6 +31,45 @@ export default function PosPage() {
   const [showCustomerSearch, setShowCustomerSearch] = useState(false)
   const [customerSearch, setCustomerSearch] = useState('')
 
+  // Quick Add Customer states
+  const [showQuickAdd, setShowQuickAdd] = useState(false)
+  const [newCustName, setNewCustName] = useState('')
+  const [newCustPhone, setNewCustPhone] = useState('')
+  const [newCustEmail, setNewCustEmail] = useState('')
+  const [addingCustomer, setAddingCustomer] = useState(false)
+  const [addCustError, setAddCustError] = useState('')
+
+  const handleQuickAddCustomer = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newCustName.trim()) {
+      setAddCustError('Customer name is required')
+      return
+    }
+
+    setAddingCustomer(true)
+    setAddCustError('')
+    try {
+      const payload = {
+        name: newCustName.trim(),
+        phone: newCustPhone.trim() || undefined,
+        email: newCustEmail.trim().toLowerCase() || undefined,
+      }
+      const { data } = await api.post('/customers', payload)
+      setCustomers(prev => [data, ...prev])
+      setSelectedCustomer(data)
+      setNewCustName('')
+      setNewCustPhone('')
+      setNewCustEmail('')
+      setShowQuickAdd(false)
+    } catch (err: any) {
+      console.error(err)
+      const msg = err.response?.data?.message ?? 'Failed to add customer'
+      setAddCustError(msg)
+    } finally {
+      setAddingCustomer(false)
+    }
+  }
+
   const { items, addItem, removeItem, updateQty, clearCart, setDiscount, discount, subtotal, tax, total } = useCartStore()
 
   useEffect(() => {
@@ -297,56 +336,167 @@ export default function PosPage() {
                   <X size={14} />
                 </button>
               </div>
-            ) : (
-              <div className="relative">
-                <button
-                  onClick={() => setShowCustomerSearch(!showCustomerSearch)}
-                  className="w-full flex items-center justify-between px-4 py-2.5 bg-gray-50 border border-gray-100 rounded-xl text-gray-400 hover:bg-gray-100 transition-all"
-                >
-                  <div className="flex items-center gap-2">
-                    <UserIcon size={14} />
-                    <span className="text-xs font-medium">Select Customer (Optional)</span>
-                  </div>
-                  <ChevronDown size={14} className={cn('transition-transform', showCustomerSearch && 'rotate-180')} />
-                </button>
+            ) : showQuickAdd ? (
+              <form onSubmit={handleQuickAddCustomer} className="bg-gray-50/50 border border-gray-100 rounded-2xl p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[10px] font-bold text-[var(--sf-blue)] uppercase tracking-wider">Quick Add Customer</h4>
+                  <button 
+                    type="button"
+                    onClick={() => {
+                      setShowQuickAdd(false)
+                      setAddCustError('')
+                      setNewCustName('')
+                      setNewCustPhone('')
+                      setNewCustEmail('')
+                    }}
+                    className="p-1 hover:bg-gray-200 rounded-md text-gray-400 transition-colors"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
 
-                {showCustomerSearch && (
-                  <div className="absolute top-full left-0 right-0 mt-1 z-20 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden animate-in fade-in slide-in-from-top-2">
-                    <div className="p-2 border-b border-gray-50">
-                      <div className="relative">
-                        <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-300" size={12} />
-                        <input
-                          type="text"
-                          placeholder="Search customers..."
-                          value={customerSearch}
-                          onChange={e => setCustomerSearch(e.target.value)}
-                          className="w-full pl-8 pr-3 py-1.5 text-xs bg-gray-50 rounded-lg outline-none focus:bg-white focus:ring-1 focus:ring-[var(--sf-orange)]"
-                          autoFocus
-                        />
+                {addCustError && (
+                  <p className="text-[10px] text-red-600 font-bold bg-red-50 p-2 rounded-lg border border-red-100">{addCustError}</p>
+                )}
+
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Customer Name *"
+                    value={newCustName}
+                    onChange={e => setNewCustName(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-gray-100 rounded-xl focus:border-[var(--sf-orange)] focus:ring-1 focus:ring-[var(--sf-orange)] outline-none transition"
+                    autoFocus
+                  />
+                  <input
+                    type="tel"
+                    placeholder="Phone Number (optional)"
+                    value={newCustPhone}
+                    onChange={e => setNewCustPhone(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-gray-100 rounded-xl focus:border-[var(--sf-orange)] focus:ring-1 focus:ring-[var(--sf-orange)] outline-none transition"
+                  />
+                  <input
+                    type="email"
+                    placeholder="Email Address (optional)"
+                    value={newCustEmail}
+                    onChange={e => setNewCustEmail(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-gray-100 rounded-xl focus:border-[var(--sf-orange)] focus:ring-1 focus:ring-[var(--sf-orange)] outline-none transition"
+                  />
+                </div>
+
+                <div className="flex gap-2 justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickAdd(false)
+                      setAddCustError('')
+                      setNewCustName('')
+                      setNewCustPhone('')
+                      setNewCustEmail('')
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-gray-200 text-[10px] font-bold text-gray-500 hover:bg-gray-100 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={addingCustomer}
+                    className="px-3 py-1.5 rounded-lg bg-[var(--sf-orange)] text-white text-[10px] font-bold hover:bg-[#d95316] transition-colors flex items-center gap-1.5 disabled:opacity-60"
+                  >
+                    {addingCustomer ? (
+                      <>
+                        <Loader2 size={10} className="animate-spin" /> Adding...
+                      </>
+                    ) : (
+                      'Save Customer'
+                    )}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <button
+                    onClick={() => setShowCustomerSearch(!showCustomerSearch)}
+                    className="w-full flex items-center justify-between px-4 py-2.5 bg-gray-50 border border-gray-100 rounded-xl text-gray-400 hover:bg-gray-100 transition-all"
+                  >
+                    <div className="flex items-center gap-2">
+                      <UserIcon size={14} />
+                      <span className="text-xs font-semibold">Select Customer (Optional)</span>
+                    </div>
+                    <ChevronDown size={14} className={cn('transition-transform', showCustomerSearch && 'rotate-180')} />
+                  </button>
+
+                  {showCustomerSearch && (
+                    <div className="absolute top-full left-0 right-0 mt-1 z-20 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden animate-in fade-in slide-in-from-top-2">
+                      <div className="p-2 border-b border-gray-50">
+                        <div className="relative">
+                          <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-300" size={12} />
+                          <input
+                            type="text"
+                            placeholder="Search customers..."
+                            value={customerSearch}
+                            onChange={e => setCustomerSearch(e.target.value)}
+                            className="w-full pl-8 pr-3 py-1.5 text-xs bg-gray-50 rounded-lg outline-none focus:bg-white focus:ring-1 focus:ring-[var(--sf-orange)]"
+                            autoFocus
+                          />
+                        </div>
+                      </div>
+                      <div className="max-h-48 overflow-y-auto">
+                        {filteredCustomers.length === 0 ? (
+                          <div className="p-4 text-center">
+                            <p className="text-[10px] text-gray-400">No customers found</p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowCustomerSearch(false)
+                                setShowQuickAdd(true)
+                                const searchVal = customerSearch.trim()
+                                if (searchVal) {
+                                  if (searchVal.includes('@')) {
+                                    setNewCustEmail(searchVal)
+                                  } else if (/^\+?\d{6,15}$/.test(searchVal)) {
+                                    setNewCustPhone(searchVal)
+                                  } else {
+                                    setNewCustName(searchVal)
+                                  }
+                                }
+                                setCustomerSearch('')
+                              }}
+                              className="mt-2 text-[10px] font-bold text-[var(--sf-orange)] hover:underline inline-flex items-center gap-1"
+                            >
+                              <Plus size={10} /> Add new customer
+                            </button>
+                          </div>
+                        ) : (
+                          filteredCustomers.map(c => (
+                            <button
+                              key={c.id}
+                              onClick={() => {
+                                setSelectedCustomer(c)
+                                setShowCustomerSearch(false)
+                                setCustomerSearch('')
+                              }}
+                              className="w-full text-left px-4 py-2 hover:bg-orange-50 transition-colors border-b border-gray-50 last:border-0"
+                            >
+                              <p className="text-xs font-bold text-[var(--sf-text)]">{c.name}</p>
+                              <p className="text-[10px] text-gray-400">{c.phone || 'No phone'}</p>
+                            </button>
+                          ))
+                        )}
                       </div>
                     </div>
-                    <div className="max-h-48 overflow-y-auto">
-                      {filteredCustomers.length === 0 ? (
-                        <p className="p-4 text-center text-[10px] text-gray-400">No customers found</p>
-                      ) : (
-                        filteredCustomers.map(c => (
-                          <button
-                            key={c.id}
-                            onClick={() => {
-                              setSelectedCustomer(c)
-                              setShowCustomerSearch(false)
-                              setCustomerSearch('')
-                            }}
-                            className="w-full text-left px-4 py-2 hover:bg-orange-50 transition-colors border-b border-gray-50 last:border-0"
-                          >
-                            <p className="text-xs font-bold text-[var(--sf-text)]">{c.name}</p>
-                            <p className="text-[10px] text-gray-400">{c.phone || 'No phone'}</p>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickAdd(true)}
+                  className="p-2.5 bg-[var(--sf-orange)]/10 hover:bg-[var(--sf-orange)] text-[var(--sf-orange)] hover:text-white rounded-xl border border-[var(--sf-orange)]/10 hover:border-transparent transition-all flex items-center justify-center shrink-0"
+                  title="Add New Customer"
+                >
+                  <Plus size={16} />
+                </button>
               </div>
             )}
           </div>
