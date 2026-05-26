@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X, Banknote, Loader2, CheckCircle2 } from 'lucide-react'
-import { cn, formatCurrency } from '@/lib/utils'
+import { formatCurrency } from '@/lib/utils'
 import type { Sale } from '@/types'
 import api from '@/lib/api'
 

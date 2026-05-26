@@ -14,7 +14,7 @@ interface CartStore {
   tax: () => number
 }
 
-const TAX_RATE = 0.12
+const TAX_RATE = 0.16
 
 function toMoney(value: unknown): number {
   const amount = typeof value === 'number' ? value : Number(value)

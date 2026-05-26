@@ -260,7 +260,7 @@ function OrderDetail({ order, onClose, onRefund, refunding, onPrintReceipt, onVi
   const s = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending
   const StatusIcon = s.icon
   const subtotal = (order.SaleItems ?? []).reduce((sum, i) => sum + Number(i.totalPrice), 0)
-  const vat = subtotal * 0.12
+  const vat = subtotal * 0.16
 
   const isUnpaid = order.status === 'unpaid' || order.status === 'partially_paid'
 
@@ -338,7 +338,7 @@ function OrderDetail({ order, onClose, onRefund, refunding, onPrintReceipt, onVi
               <span>Subtotal</span><span className="font-medium">{formatCurrency(subtotal)}</span>
             </div>
             <div className="flex justify-between text-xs text-gray-500">
-              <span>VAT (12%)</span><span className="font-medium">{formatCurrency(vat)}</span>
+              <span>VAT (16%)</span><span className="font-medium">{formatCurrency(vat)}</span>
             </div>
             <div className="flex justify-between text-sm font-black text-[var(--sf-text)] pt-1.5 border-t border-gray-100">
               <span>TOTAL</span><span className="text-[var(--sf-orange)]">{formatCurrency(Number(order.totalAmount))}</span>

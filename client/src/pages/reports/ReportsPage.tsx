@@ -199,11 +199,11 @@ export default function ReportsPage() {
               <div className="space-y-2">
                 {[
                   { label: 'Gross Sales',     value: formatCurrency(revenue)              },
-                  { label: 'VAT Collected',   value: formatCurrency(revenue * 0.12)       },
-                  { label: 'Net Sales',       value: formatCurrency(revenue * 0.88)       },
+                  { label: 'VAT Collected',   value: formatCurrency(revenue * 0.16)       },
+                  { label: 'Net Sales',       value: formatCurrency(revenue * 0.84)       },
                   { label: 'Total Orders',    value: String(orderCount)                   },
                   { label: 'Avg Order Value', value: formatCurrency(avgOrder)             },
-                  { label: 'Net Revenue',     value: formatCurrency(revenue * 0.88), bold: true },
+                  { label: 'Net Revenue',     value: formatCurrency(revenue * 0.84), bold: true },
                 ].map((row, i) => (
                   <div key={i} className={cn('flex justify-between items-center py-2', i < 5 && 'border-b border-gray-50')}>
                     <span className={cn('text-sm', row.bold ? 'font-bold text-[var(--sf-text)]' : 'text-gray-500')}>{row.label}</span>

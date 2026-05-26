@@ -22,7 +22,7 @@ const BRAND_NAME   = 'INTMAX POS';
 const BRAND_ADDR   = 'Your Business Address Here';
 const BRAND_PHONE  = '+254 700 000 000';
 const BRAND_EMAIL  = 'info@intmaxpos.com';
-const VAT_RATE     = 0.12;
+const VAT_RATE     = 0.16;
 
 // ─── Shared: fetch sale with all relations ────────────────────────────────────
 async function fetchSale(id) {

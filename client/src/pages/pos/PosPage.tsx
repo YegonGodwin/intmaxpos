@@ -412,7 +412,7 @@ export default function PosPage() {
                 <span className="font-medium text-[var(--sf-text)]">{formatCurrency(subtotal())}</span>
               </div>
               <div className="flex justify-between text-gray-500">
-                <span>VAT (12%)</span>
+                <span>VAT (16%)</span>
                 <span className="font-medium text-[var(--sf-text)]">{formatCurrency(tax())}</span>
               </div>
 

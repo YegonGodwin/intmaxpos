@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react'
 import { X, Printer, Download, Loader2, FileText } from 'lucide-react'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import type { Sale } from '@/types'
 import api from '@/lib/api'
 
@@ -22,7 +22,7 @@ export default function InvoiceModal({ saleId, onClose }: Props) {
   }, [saleId])
 
   const subtotal = sale ? (sale.SaleItems ?? []).reduce((s, i) => s + Number(i.totalPrice), 0) : 0
-  const vat = subtotal * 0.12
+  const vat = subtotal * 0.16
   const invoiceNo = `INV-${saleId.slice(-8).toUpperCase()}`
 
   const handlePrint = () => {
@@ -179,7 +179,7 @@ export default function InvoiceModal({ saleId, onClose }: Props) {
                     <span className="text-[var(--sf-text)]">{formatCurrency(subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-xs text-gray-500 font-medium">
-                    <span>VAT (12%)</span>
+                    <span>VAT (16%)</span>
                     <span className="text-[var(--sf-text)]">{formatCurrency(vat)}</span>
                   </div>
                   

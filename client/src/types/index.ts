@@ -58,7 +58,7 @@ export interface Sale {
   updatedAt: string
   SaleItems?: SaleItem[]
   User?: { id: string; username: string }
-  Customer?: { id: string; name: string }
+  Customer?: { id: string; name: string; email?: string; phone?: string }
 }
 
 export interface Customer {

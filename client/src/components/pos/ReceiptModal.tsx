@@ -4,6 +4,9 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import type { Sale } from '@/types'
 import api from '@/lib/api'
 
+const BRAND_ADDR = 'Your Business Address Here'
+const BRAND_PHONE = '+254 700 000 000'
+
 interface Props {
   sale: Sale
   change?: number
@@ -14,7 +17,7 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
   const printRef = useRef<HTMLDivElement>(null)
 
   const subtotal = (sale.SaleItems ?? []).reduce((s, i) => s + Number(i.totalPrice), 0)
-  const vat = subtotal * 0.12
+  const vat = subtotal * 0.16
 
   const handlePrint = () => {
     const content = printRef.current
@@ -144,7 +147,7 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
                 <span className="text-[var(--sf-text)]">{formatCurrency(subtotal)}</span>
               </div>
               <div className="flex justify-between text-gray-400 font-bold">
-                <span>VAT (12%)</span>
+                <span>VAT (16%)</span>
                 <span className="text-[var(--sf-text)]">{formatCurrency(vat)}</span>
               </div>
               
