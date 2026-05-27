@@ -91,6 +91,7 @@ export interface Branch {
   id: string
   name: string
   code: string
+  managerId?: string
   managerName?: string
   phone?: string
   email?: string
@@ -101,6 +102,31 @@ export interface Branch {
   notes?: string
   createdAt: string
   updatedAt: string
+}
+
+export interface BranchStaff {
+  id: string
+  username: string
+  email: string
+  role: 'admin' | 'manager' | 'cashier'
+  branchId: string | null
+  isActive: boolean
+  createdAt: string
+}
+
+export interface BranchStats {
+  inventory: {
+    totalSkus: number
+    inventoryValue: number
+    lowStockCount: number
+    outOfStockCount: number
+  }
+  sales: {
+    todayRevenue: number
+    todayOrders: number
+    monthRevenue: number
+    monthOrders: number
+  }
 }
 
 export interface PurchaseOrderItem {

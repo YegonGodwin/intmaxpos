@@ -24,6 +24,10 @@ const StockTransfer = sequelize.define('StockTransfer', {
     type: DataTypes.ENUM('pending', 'approved', 'in-transit', 'completed', 'rejected'),
     defaultValue: 'pending'
   },
+  requestedBy: {
+    type: DataTypes.UUID,
+    allowNull: true
+  },
   notes: {
     type: DataTypes.TEXT
   }
