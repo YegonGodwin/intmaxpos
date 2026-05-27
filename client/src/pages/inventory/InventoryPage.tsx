@@ -5,8 +5,9 @@ import {
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { code39Svg, generateInternalBarcode, normalizeBarcode, formatBarcodeDisplay } from '@/lib/barcode'
-import type { Product, Category } from '@/types'
+import type { Product, Category, Branch } from '@/types'
 import api from '@/lib/api'
+import { useAuthStore } from '@/store/authStore'
 
 const LOW_STOCK_THRESHOLD = 10
 const MAX_STOCK_DISPLAY   = 60
@@ -34,12 +35,15 @@ const STOCK_STYLE: Record<StockStatus, { badge: string; bar: string; label: stri
   'out-of-stock': { badge: 'bg-red-50   text-red-600',    bar: 'bg-red-400',    label: 'Out of Stock' },
 }
 
-const EMPTY_FORM = { name: '', price: '', categoryId: '', stock: '', sku: '', barcode: '', costPrice: '', unit: 'pcs', image: '' }
+const EMPTY_FORM = { name: '', price: '', categoryId: '', stock: '', sku: '', barcode: '', costPrice: '', unit: 'pcs', image: '', branchId: '' }
 type FormState = typeof EMPTY_FORM
 
 export default function ProductsPage() {
+  const { activeBranchId } = useAuthStore()
   const [products, setProducts]       = useState<Product[]>([])
   const [categories, setCategories]   = useState<Category[]>([])
+  const [branches, setBranches]       = useState<Branch[]>([])
+  const [branchFilter, setBranchFilter] = useState(activeBranchId || '')
   const [loading, setLoading]         = useState(true)
   const [search, setSearch]           = useState('')
   const [catFilter, setCatFilter]     = useState('All')
@@ -54,11 +58,28 @@ export default function ProductsPage() {
   const [bulkOverwrite, setBulkOverwrite] = useState(false)
   const [bulkLoading, setBulkLoading] = useState(false)
 
+  // Fetch active branches on mount
+  useEffect(() => {
+    api.get('/branches', { params: { status: 'active' } })
+      .then(({ data }) => setBranches(data))
+      .catch(console.error)
+  }, [])
+
+  // Sync filter with header selected branch context
+  useEffect(() => {
+    if (activeBranchId) {
+      setBranchFilter(activeBranchId)
+    }
+  }, [activeBranchId])
+
   const fetchProducts = useCallback(async () => {
     setLoading(true)
     try {
+      const params: any = { limit: 500 }
+      if (branchFilter) params.branchId = branchFilter
+
       const [prodRes, catRes] = await Promise.all([
-        api.get('/products', { params: { limit: 500 } }),
+        api.get('/products', { params }),
         api.get('/categories'),
       ])
       setProducts(prodRes.data.products)
@@ -68,7 +89,7 @@ export default function ProductsPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [branchFilter])
 
   useEffect(() => { fetchProducts() }, [fetchProducts])
 
@@ -96,7 +117,7 @@ export default function ProductsPage() {
   }), [products])
 
   const openAdd = () => {
-    setForm(EMPTY_FORM); setErrors({}); setTarget(null); setModal('add')
+    setForm({ ...EMPTY_FORM, branchId: branchFilter || activeBranchId || '' }); setErrors({}); setTarget(null); setModal('add')
   }
   const openEdit = (p: Product) => {
     setForm({
@@ -109,6 +130,7 @@ export default function ProductsPage() {
       costPrice:  String(p.costPrice ?? ''),
       unit:       p.unit ?? 'pcs',
       image:      p.image ?? '',
+      branchId:   branchFilter || activeBranchId || '',
     })
     setErrors({}); setTarget(p); setModal('edit')
   }
@@ -139,6 +161,7 @@ export default function ProductsPage() {
       unit:          form.unit,
       categoryId:    form.categoryId || undefined,
       image:         form.image.trim() || null,
+      branchId:      form.branchId || undefined,
     }
     try {
       if (modal === 'add') {
@@ -415,7 +438,18 @@ export default function ProductsPage() {
             className="w-full pl-9 pr-4 py-2 bg-gray-50 rounded-lg border border-transparent focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none text-sm transition"
           />
         </div>
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex gap-2 flex-wrap items-center">
+          <select
+            value={branchFilter}
+            onChange={e => setBranchFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-50 text-gray-500 border border-gray-200 outline-none focus:border-[var(--sf-orange)] transition cursor-pointer"
+          >
+            <option value="">All Branches (Global Total)</option>
+            {branches.map(b => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+          <div className="w-px bg-gray-200 self-stretch" />
           {catOptions.map(c => (
             <button key={c} onClick={() => setCatFilter(c)}
               className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border',
@@ -695,13 +729,18 @@ export default function ProductsPage() {
                 <Field label="Stock Quantity" error={errors.stock}>
                   <input type="number" min="0" placeholder="0" value={form.stock} onChange={e => setField('stock', e.target.value)} className={inputCls(!!errors.stock)} />
                 </Field>
-                <Field label="Category">
-                  <select value={form.categoryId} onChange={e => setField('categoryId', e.target.value)} className={inputCls(false)}>
-                    <option value="">— None —</option>
-                    {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                <Field label="Target Branch">
+                  <select value={form.branchId} onChange={e => setField('branchId', e.target.value)} className={inputCls(false)}>
+                    {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </select>
                 </Field>
               </div>
+              <Field label="Category">
+                <select value={form.categoryId} onChange={e => setField('categoryId', e.target.value)} className={inputCls(false)}>
+                  <option value="">— None —</option>
+                  {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </Field>
             </div>
             <div className="px-6 pb-6 flex gap-3 shrink-0">
               <button onClick={closeModal} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Cancel</button>

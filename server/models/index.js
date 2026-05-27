@@ -11,6 +11,7 @@ const PurchaseOrderItem = require('./PurchaseOrderItem');
 const StockTransfer = require('./StockTransfer');
 const StockTransferItem = require('./StockTransferItem');
 const StockUnit = require('./StockUnit');
+const ProductBranchStock = require('./ProductBranchStock');
 
 // Product <-> Category (Many-to-One)
 Category.hasMany(Product, { foreignKey: 'categoryId' });
@@ -60,6 +61,22 @@ StockTransferItem.belongsTo(StockTransfer, { foreignKey: 'stockTransferId' });
 User.hasMany(StockTransfer, { foreignKey: 'requestedBy', as: 'RequestedTransfers' });
 StockTransfer.belongsTo(User, { foreignKey: 'requestedBy', as: 'Requester' });
 
+// Branch-specific associations
+Branch.hasMany(ProductBranchStock, { foreignKey: 'branchId', onDelete: 'CASCADE' });
+ProductBranchStock.belongsTo(Branch, { foreignKey: 'branchId' });
+
+Product.hasMany(ProductBranchStock, { foreignKey: 'productId', onDelete: 'CASCADE' });
+ProductBranchStock.belongsTo(Product, { foreignKey: 'productId' });
+
+Branch.hasMany(User, { foreignKey: 'branchId', allowNull: true });
+User.belongsTo(Branch, { foreignKey: 'branchId', allowNull: true });
+
+Branch.hasMany(StockUnit, { foreignKey: 'branchId', allowNull: true });
+StockUnit.belongsTo(Branch, { foreignKey: 'branchId', allowNull: true });
+
+Branch.hasMany(Sale, { foreignKey: 'branchId', allowNull: true });
+Sale.belongsTo(Branch, { foreignKey: 'branchId', allowNull: true });
+
 const sequelize = require('../config/database');
 
 module.exports = {
@@ -76,5 +93,6 @@ module.exports = {
   StockTransfer,
   StockTransferItem,
   StockUnit,
+  ProductBranchStock,
   sequelize
 };

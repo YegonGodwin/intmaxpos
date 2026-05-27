@@ -8,13 +8,18 @@ export interface AuthUser {
   name: string   // mapped from username
   email: string
   role: UserRole
+  branchId?: string
+  Branch?: { id: string; name: string }
 }
 
 interface AuthStore {
   user: AuthUser | null
   token: string | null
+  activeBranchId: string | null
+  activeBranchName: string | null
   login: (user: AuthUser, token: string) => void
   logout: () => void
+  setActiveBranch: (id: string | null, name: string | null) => void
 }
 
 export const useAuthStore = create<AuthStore>()(
@@ -22,8 +27,16 @@ export const useAuthStore = create<AuthStore>()(
     (set) => ({
       user:   null,
       token:  null,
-      login:  (user, token) => set({ user, token }),
-      logout: ()            => set({ user: null, token: null }),
+      activeBranchId: null,
+      activeBranchName: null,
+      login:  (user, token) => set({ 
+        user, 
+        token,
+        activeBranchId: user.branchId || null,
+        activeBranchName: user.Branch?.name || null
+      }),
+      logout: ()            => set({ user: null, token: null, activeBranchId: null, activeBranchName: null }),
+      setActiveBranch: (id, name) => set({ activeBranchId: id, activeBranchName: name }),
     }),
     {
       name:    'intmax-auth',

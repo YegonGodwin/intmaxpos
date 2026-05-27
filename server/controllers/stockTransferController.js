@@ -1,5 +1,6 @@
-const { Branch, StockTransfer, StockTransferItem, User, sequelize } = require('../models');
+const { Branch, StockTransfer, StockTransferItem, User, Product, StockUnit, sequelize } = require('../models');
 const { Op } = require('sequelize');
+const { adjustBranchStock } = require('../services/branchStockService');
 
 // @desc  Get all stock transfers
 exports.getTransfers = async (req, res) => {
@@ -97,9 +98,16 @@ exports.createTransfer = async (req, res) => {
 
 // @desc  Update transfer status (approve / reject / mark in-transit / complete)
 exports.updateTransferStatus = async (req, res) => {
+  const transaction = await sequelize.transaction();
   try {
-    const transfer = await StockTransfer.findByPk(req.params.id);
-    if (!transfer) return res.status(404).json({ message: 'Transfer not found' });
+    const transfer = await StockTransfer.findByPk(req.params.id, {
+      include: [StockTransferItem],
+      transaction
+    });
+    if (!transfer) {
+      await transaction.rollback();
+      return res.status(404).json({ message: 'Transfer not found' });
+    }
 
     const { status } = req.body;
     const validTransitions = {
@@ -111,6 +119,7 @@ exports.updateTransferStatus = async (req, res) => {
     };
 
     if (!validTransitions[transfer.status].includes(status)) {
+      await transaction.rollback();
       return res.status(400).json({
         message: `Cannot transition from '${transfer.status}' to '${status}'`
       });
@@ -119,13 +128,52 @@ exports.updateTransferStatus = async (req, res) => {
     // Only admin/manager can approve or reject
     if (['approved', 'rejected'].includes(status)) {
       if (!['admin', 'manager'].includes(req.user.role)) {
+        await transaction.rollback();
         return res.status(403).json({ message: 'Only admin or manager can approve/reject transfers' });
       }
     }
 
-    await transfer.update({ status });
-    res.json(transfer);
+    // If transitioning to completed, adjust stock levels!
+    if (status === 'completed') {
+      const sourceBranch = await Branch.findOne({ where: { name: transfer.fromBranch }, transaction });
+      const destBranch = await Branch.findOne({ where: { name: transfer.toBranch }, transaction });
+
+      if (!sourceBranch || !destBranch) {
+        await transaction.rollback();
+        return res.status(400).json({ message: `Branches '${transfer.fromBranch}' or '${transfer.toBranch}' could not be matched` });
+      }
+
+      for (const item of transfer.StockTransferItems) {
+        const product = await Product.findOne({ where: { sku: item.sku }, transaction });
+        if (product) {
+          // Adjust physical counts
+          await adjustBranchStock(product.id, sourceBranch.id, -item.quantity, transaction);
+          await adjustBranchStock(product.id, destBranch.id, item.quantity, transaction);
+
+          // Move the actual StockUnits (oldest available first)
+          const stockUnits = await StockUnit.findAll({
+            where: { productId: product.id, branchId: sourceBranch.id, status: 'available' },
+            limit: item.quantity,
+            order: [['createdAt', 'ASC']],
+            transaction
+          });
+
+          for (const unit of stockUnits) {
+            await unit.update({ branchId: destBranch.id }, { transaction });
+          }
+        }
+      }
+    }
+
+    await transfer.update({ status }, { transaction });
+    await transaction.commit();
+
+    const updatedResult = await StockTransfer.findByPk(transfer.id, {
+      include: [StockTransferItem]
+    });
+    res.json(updatedResult);
   } catch (error) {
+    await transaction.rollback();
     res.status(400).json({ message: error.message });
   }
 };

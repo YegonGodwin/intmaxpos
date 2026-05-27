@@ -6,6 +6,7 @@ import {
 import { cn, formatCurrency } from '@/lib/utils'
 import { normalizeBarcode } from '@/lib/barcode'
 import { useCartStore } from '@/store/cartStore'
+import { useAuthStore } from '@/store/authStore'
 import type { Product, Customer } from '@/types'
 import PaymentModal from './PaymentModal'
 import api from '@/lib/api'
@@ -13,6 +14,7 @@ import api from '@/lib/api'
 const generateOrderNo = () => `ORD-${Date.now().toString().slice(-6)}`
 
 export default function PosPage() {
+  const { activeBranchId, activeBranchName } = useAuthStore()
   const [products, setProducts]           = useState<Product[]>([])
   const [categories, setCategories]       = useState<string[]>(['All'])
   const [loading, setLoading]             = useState(true)
@@ -73,7 +75,11 @@ export default function PosPage() {
   const { items, addItem, removeItem, updateQty, clearCart, setDiscount, discount, subtotal, tax, total } = useCartStore()
 
   useEffect(() => {
-    api.get('/products', { params: { limit: 200 } })
+    setLoading(true)
+    const params: any = { limit: 200 }
+    if (activeBranchId) params.branchId = activeBranchId
+
+    api.get('/products', { params })
       .then(({ data }) => {
         const prods: Product[] = data.products
         setProducts(prods)
@@ -86,7 +92,7 @@ export default function PosPage() {
     api.get('/customers', { params: { limit: 500 } })
       .then(({ data }) => setCustomers(data.customers))
       .catch(console.error)
-  }, [])
+  }, [activeBranchId])
 
   const filtered = useMemo(() =>
     products.filter(p => {
@@ -141,7 +147,9 @@ export default function PosPage() {
     setScanning(true)
     setScanMessage(null)
     try {
-      const { data } = await api.get(`/products/barcode/${encodeURIComponent(barcode)}`)
+      const params: any = {}
+      if (activeBranchId) params.branchId = activeBranchId
+      const { data } = await api.get(`/products/barcode/${encodeURIComponent(barcode)}`, { params })
       addScannedProduct(data)
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
@@ -314,6 +322,11 @@ export default function PosPage() {
                 <Trash2 size={16} />
               </button>
             </div>
+          </div>
+
+          <div className="px-5 py-2 bg-orange-50/40 border-b border-orange-100/30 flex items-center justify-between text-[9px] font-bold text-[var(--sf-orange)] uppercase tracking-wider shrink-0">
+            <span>Checkout Location:</span>
+            <span>📍 {activeBranchName || 'Global Total'}</span>
           </div>
 
           {/* Customer Selection */}

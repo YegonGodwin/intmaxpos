@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { User } = require('../models');
+const { User, Branch } = require('../models');
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -11,7 +11,7 @@ exports.register = async (req, res) => {
   try {
     const username = req.body.username.trim();
     const email = req.body.email.trim().toLowerCase();
-    const { password, role } = req.body;
+    const { password, role, branchId } = req.body;
 
     const emailExists = await User.findOne({ where: { email } });
     if (emailExists) {
@@ -27,7 +27,12 @@ exports.register = async (req, res) => {
       username,
       email,
       password,
-      role
+      role,
+      branchId: branchId || null
+    });
+
+    const userWithBranch = await User.findByPk(user.id, {
+      include: [{ model: Branch, required: false }]
     });
 
     res.status(201).json({
@@ -35,6 +40,8 @@ exports.register = async (req, res) => {
       username: user.username,
       email: user.email,
       role: user.role,
+      branchId: user.branchId,
+      Branch: userWithBranch.Branch,
       token: generateToken(user.id)
     });
   } catch (error) {
@@ -46,7 +53,10 @@ exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await User.findOne({ where: { email } });
+    const user = await User.findOne({
+      where: { email },
+      include: [{ model: Branch, required: false }]
+    });
 
     if (user && (await user.comparePassword(password))) {
       res.json({
@@ -54,6 +64,8 @@ exports.login = async (req, res) => {
         username: user.username,
         email: user.email,
         role: user.role,
+        branchId: user.branchId,
+        Branch: user.Branch,
         token: generateToken(user.id)
       });
     } else {

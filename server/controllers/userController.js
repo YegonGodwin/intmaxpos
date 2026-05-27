@@ -1,10 +1,11 @@
-const { User } = require('../models');
+const { User, Branch } = require('../models');
 
 // @desc  Get all users (admin only)
 exports.getUsers = async (req, res) => {
   try {
     const users = await User.findAll({
       attributes: { exclude: ['password'] },
+      include: [{ model: Branch, required: false }],
       order: [['createdAt', 'DESC']]
     });
     res.json(users);
@@ -17,7 +18,8 @@ exports.getUsers = async (req, res) => {
 exports.getUser = async (req, res) => {
   try {
     const user = await User.findByPk(req.params.id, {
-      attributes: { exclude: ['password'] }
+      attributes: { exclude: ['password'] },
+      include: [{ model: Branch, required: false }]
     });
     if (!user) return res.status(404).json({ message: 'User not found' });
     res.json(user);
@@ -26,7 +28,7 @@ exports.getUser = async (req, res) => {
   }
 };
 
-// @desc  Update user (role, isActive)
+// @desc  Update user (role, isActive, branchId)
 exports.updateUser = async (req, res) => {
   try {
     const user = await User.findByPk(req.params.id);
@@ -37,11 +39,18 @@ exports.updateUser = async (req, res) => {
       return res.status(400).json({ message: 'You cannot deactivate your own account' });
     }
 
-    const { username, email, role, isActive } = req.body;
-    await user.update({ username, email, role, isActive });
+    const { username, email, role, isActive, branchId } = req.body;
+    await user.update({ 
+      username, 
+      email, 
+      role, 
+      isActive, 
+      branchId: branchId === '' ? null : (branchId || null) 
+    });
 
     const updated = await User.findByPk(user.id, {
-      attributes: { exclude: ['password'] }
+      attributes: { exclude: ['password'] },
+      include: [{ model: Branch, required: false }]
     });
     res.json(updated);
   } catch (error) {

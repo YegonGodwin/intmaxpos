@@ -1,12 +1,23 @@
-const { Sale, SaleItem, Product, User, Customer, StockUnit, sequelize } = require('../models');
+const { Sale, SaleItem, Product, User, Customer, StockUnit, Branch, ProductBranchStock, sequelize } = require('../models');
 const { Op } = require('sequelize');
+const { adjustBranchStock } = require('../services/branchStockService');
 
 // @desc    Process a new sale
 exports.createSale = async (req, res) => {
   const transaction = await sequelize.transaction();
   try {
-    const { items, paymentMethod, customerId, amountTendered, notes } = req.body;
+    const { items, paymentMethod, customerId, amountTendered, notes, branchId } = req.body;
     let totalAmount = 0;
+
+    let activeBranchId = branchId || req.user.branchId;
+    if (!activeBranchId) {
+      const firstBranch = await Branch.findOne({ where: { status: 'active' }, order: [['code', 'ASC']], transaction });
+      if (firstBranch) activeBranchId = firstBranch.id;
+    }
+
+    if (!activeBranchId) {
+      throw new Error('No operating branch specified or assigned');
+    }
 
     const sale = await Sale.create({
       totalAmount: 0,
@@ -14,15 +25,23 @@ exports.createSale = async (req, res) => {
       userId: req.user.id,
       customerId: customerId || null,
       amountTendered: amountTendered || null,
-      notes
+      notes,
+      branchId: activeBranchId
     }, { transaction });
 
     for (const item of items) {
       const product = await Product.findByPk(item.productId, { transaction });
-
       if (!product) throw new Error(`Product ${item.productId} not found`);
-      if (product.stockQuantity < item.quantity) {
-        throw new Error(`Insufficient stock for ${product.name}`);
+
+      // Verify branch stock
+      const branchStockRecord = await ProductBranchStock.findOne({
+        where: { productId: item.productId, branchId: activeBranchId },
+        transaction
+      });
+      const branchStock = branchStockRecord ? branchStockRecord.stockQuantity : 0;
+
+      if (branchStock < item.quantity) {
+        throw new Error(`Insufficient stock for ${product.name} in this branch`);
       }
 
       const itemTotalPrice = product.price * item.quantity;
@@ -31,19 +50,19 @@ exports.createSale = async (req, res) => {
       // Handle StockUnits (Serialized Tracking)
       let unitBarcodes = [];
       if (item.unitBarcode) {
-        // Specific unit scanned
+        // Specific unit scanned in this branch
         const unit = await StockUnit.findOne({ 
-          where: { barcode: item.unitBarcode, status: 'available' }, 
+          where: { barcode: item.unitBarcode, status: 'available', branchId: activeBranchId }, 
           transaction 
         });
-        if (!unit) throw new Error(`Unit ${item.unitBarcode} is no longer available`);
+        if (!unit) throw new Error(`Unit ${item.unitBarcode} is no longer available in this branch`);
         
         await unit.update({ status: 'sold', saleId: sale.id }, { transaction });
         unitBarcodes.push(unit.barcode);
       } else {
-        // Generic scan, use FIFO (Oldest first)
+        // Generic scan, use FIFO (Oldest first) within this branch
         const units = await StockUnit.findAll({
-          where: { productId: product.id, status: 'available' },
+          where: { productId: product.id, status: 'available', branchId: activeBranchId },
           order: [
             ['expiryDate', 'ASC'], // Expiring soonest
             ['createdAt', 'ASC']   // Older stock first if no expiry
@@ -67,9 +86,8 @@ exports.createSale = async (req, res) => {
         unitBarcode: unitBarcodes.join(', ')
       }, { transaction });
 
-      await product.update({
-        stockQuantity: product.stockQuantity - item.quantity
-      }, { transaction });
+      // Adjust the stock specifically in this branch
+      await adjustBranchStock(product.id, activeBranchId, -item.quantity, transaction);
     }
 
     const tendered = parseFloat(amountTendered) || 0;
@@ -108,7 +126,8 @@ exports.createSale = async (req, res) => {
       include: [
         { model: SaleItem, include: [Product] },
         { model: User, attributes: ['id', 'username'] },
-        { model: Customer, attributes: ['id', 'name'], required: false }
+        { model: Customer, attributes: ['id', 'name'], required: false },
+        { model: Branch, attributes: ['id', 'name'] }
       ]
     });
 
@@ -122,10 +141,11 @@ exports.createSale = async (req, res) => {
 // @desc    Get all sales (with pagination)
 exports.getSales = async (req, res) => {
   try {
-    const { page = 1, limit = 50, status, startDate, endDate } = req.query;
+    const { page = 1, limit = 50, status, startDate, endDate, branchId } = req.query;
     const where = {};
 
     if (status) where.status = status;
+    if (branchId) where.branchId = branchId;
     if (startDate && endDate) {
       where.createdAt = { [Op.between]: [new Date(startDate), new Date(endDate)] };
     }
@@ -136,7 +156,8 @@ exports.getSales = async (req, res) => {
       include: [
         { model: SaleItem, include: [Product] },
         { model: User, attributes: ['id', 'username'] },
-        { model: Customer, attributes: ['id', 'name'], required: false }
+        { model: Customer, attributes: ['id', 'name'], required: false },
+        { model: Branch, attributes: ['id', 'name'] }
       ],
       order: [['createdAt', 'DESC']],
       limit: parseInt(limit),
@@ -156,7 +177,8 @@ exports.getSale = async (req, res) => {
       include: [
         { model: SaleItem, include: [Product] },
         { model: User, attributes: ['id', 'username'] },
-        { model: Customer, attributes: ['id', 'name'], required: false }
+        { model: Customer, attributes: ['id', 'name'], required: false },
+        { model: Branch, attributes: ['id', 'name'] }
       ]
     });
     if (!sale) return res.status(404).json({ message: 'Sale not found' });
@@ -180,11 +202,15 @@ exports.refundSale = async (req, res) => {
       return res.status(400).json({ message: `Cannot refund a sale with status '${sale.status}'` });
     }
 
-    // Restore stock for each item
+    // Restore stock for each item in the branch where sale occurred
     for (const item of sale.SaleItems) {
-      await item.Product.update({
-        stockQuantity: item.Product.stockQuantity + item.quantity
-      }, { transaction });
+      if (sale.branchId) {
+        await adjustBranchStock(item.productId, sale.branchId, item.quantity, transaction);
+      } else {
+        await item.Product.update({
+          stockQuantity: item.Product.stockQuantity + item.quantity
+        }, { transaction });
+      }
     }
 
     // Reverse customer stats if linked
@@ -233,10 +259,7 @@ exports.addPayment = async (req, res) => {
     await sale.update({
       paidAmount: Math.min(newPaidAmount, total),
       balanceDue: newBalanceDue,
-      status: newStatus,
-      // If it was 'credit' before, we might want to update the last payment method, 
-      // but usually we just keep track of the initial one or track payments separately.
-      // For simplicity, we'll just update the status and amounts.
+      status: newStatus
     }, { transaction });
 
     await transaction.commit();
@@ -245,7 +268,8 @@ exports.addPayment = async (req, res) => {
       include: [
         { model: SaleItem, include: [Product] },
         { model: User, attributes: ['id', 'username'] },
-        { model: Customer, attributes: ['id', 'name'], required: false }
+        { model: Customer, attributes: ['id', 'name'], required: false },
+        { model: Branch, attributes: ['id', 'name'] }
       ]
     });
 

@@ -35,6 +35,10 @@ const StockUnit = sequelize.define('StockUnit', {
   saleId: {
     type: DataTypes.UUID,
     allowNull: true
+  },
+  branchId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

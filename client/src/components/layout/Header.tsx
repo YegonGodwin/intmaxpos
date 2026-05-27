@@ -2,9 +2,11 @@ import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell, ChevronDown, LogOut, Settings, Monitor, Clock,
-  AlertTriangle, Sparkles
+  AlertTriangle, Sparkles, MapPin
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
+import type { Branch } from '@/types'
+import api from '@/lib/api'
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard':      'Dashboard',
@@ -37,7 +39,7 @@ interface Notification {
 export default function Header() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { user, logout } = useAuthStore()
+  const { user, logout, activeBranchId, activeBranchName, setActiveBranch } = useAuthStore()
   const title = PAGE_TITLES[pathname] ?? 'IntMax POS'
   const badge = user ? ROLE_BADGE[user.role] : null
 
@@ -54,7 +56,10 @@ export default function Header() {
     return localStorage.getItem('intmax-compact') === 'true'
   })
 
-  // Overdue Contracts Notifications State (As mandated by system memories)
+  // Branches list for Admin context switcher
+  const [branches, setBranches] = useState<Branch[]>([])
+
+  // Overdue Contracts Notifications State
   const [notifications, setNotifications] = useState<Notification[]>([
     {
       id: 'notif-1',
@@ -98,6 +103,22 @@ export default function Header() {
     }
   }, [isCompact])
 
+  // Fetch branches for admin operating context selection
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      api.get('/branches', { params: { status: 'active' } })
+        .then(({ data }) => {
+          setBranches(data)
+          // Default selection to the first branch if none selected yet
+          if (data.length > 0 && !activeBranchId) {
+            const defaultBranch = data[0]
+            setActiveBranch(defaultBranch.id, defaultBranch.name)
+          }
+        })
+        .catch(console.error)
+    }
+  }, [user, activeBranchId, setActiveBranch])
+
   const handleMarkAllRead = () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })))
   }
@@ -116,6 +137,40 @@ export default function Header() {
   return (
     <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-6 shrink-0 sticky top-0 z-30">
       <h1 className="text-[var(--sf-text)] font-semibold text-base">{title}</h1>
+
+      {/* Branch Operating Context Selector */}
+      {user && (
+        <div className="flex items-center gap-2">
+          {user.role === 'admin' ? (
+            <div className="relative">
+              <select
+                value={activeBranchId || ''}
+                onChange={(e) => {
+                  const b = branches.find(x => x.id === e.target.value);
+                  setActiveBranch(b ? b.id : null, b ? b.name : null);
+                }}
+                className="bg-gray-50 border border-gray-200 text-gray-700 text-xs font-semibold pl-8 pr-8 py-2 rounded-xl outline-none focus:border-[var(--sf-orange)] transition cursor-pointer appearance-none"
+              >
+                <option value="">All Branches / Global</option>
+                {branches.map(b => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+              <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
+                <MapPin size={13} className="text-orange-500" />
+              </div>
+              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
+                <ChevronDown size={12} />
+              </div>
+            </div>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 bg-orange-50 text-[var(--sf-orange)] text-xs font-bold px-3 py-1.5 rounded-xl border border-orange-100/40">
+              <span className="w-1.5 h-1.5 bg-[var(--sf-orange)] rounded-full animate-pulse" />
+              {activeBranchName || 'Global / No Branch'}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="flex items-center gap-3">
         {/* NOTIFICATIONS DROPDOWN */}

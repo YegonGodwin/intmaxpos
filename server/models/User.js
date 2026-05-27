@@ -32,6 +32,10 @@ const User = sequelize.define('User', {
   isActive: {
     type: DataTypes.BOOLEAN,
     defaultValue: true
+  },
+  branchId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 }, {
   hooks: {

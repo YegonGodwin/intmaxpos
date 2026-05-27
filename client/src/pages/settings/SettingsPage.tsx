@@ -5,12 +5,13 @@ import {
   Eye, EyeOff, ToggleLeft, ToggleRight, Loader2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import type { Branch } from '@/types'
 import api from '@/lib/api'
 
 type Section = 'business' | 'users' | 'terminal' | 'security' | 'notifications'
 
 type Role = 'admin' | 'manager' | 'cashier'
-interface StaffUser { id: string; username: string; email: string; role: Role; isActive: boolean }
+interface StaffUser { id: string; username: string; email: string; role: Role; isActive: boolean; branchId?: string; Branch?: { id: string; name: string } }
 
 const ROLE_COLORS: Record<Role, string> = {
   admin:   'bg-purple-50 text-purple-700',
@@ -182,13 +183,14 @@ function BusinessSection() {
 // ─── Users Section ────────────────────────────────────────────────────────────
 function UsersSection() {
   const [users, setUsers]     = useState<StaffUser[]>([])
+  const [branches, setBranches] = useState<Branch[]>([])
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showPw, setShowPw]   = useState(false)
   const [saving, setSaving]   = useState(false)
   const [error, setError]     = useState('')
   const [success, setSuccess] = useState('')
-  const [form, setForm]       = useState({ username: '', email: '', role: 'cashier' as Role, password: '' })
+  const [form, setForm]       = useState({ username: '', email: '', role: 'cashier' as Role, password: '', branchId: '' })
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
@@ -202,7 +204,19 @@ function UsersSection() {
     }
   }, [])
 
-  useEffect(() => { fetchUsers() }, [fetchUsers])
+  const fetchBranches = useCallback(async () => {
+    try {
+      const { data } = await api.get('/branches', { params: { status: 'active' } })
+      setBranches(data)
+    } catch (err) {
+      console.error(err)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchUsers()
+    fetchBranches()
+  }, [fetchUsers, fetchBranches])
 
   const toggleActive = async (u: StaffUser) => {
     try {
@@ -223,6 +237,7 @@ function UsersSection() {
       ...form,
       username: form.username.trim(),
       email: form.email.trim().toLowerCase(),
+      branchId: form.branchId || undefined
     }
 
     setError('')
@@ -236,7 +251,7 @@ function UsersSection() {
     setSaving(true)
     try {
       await api.post('/auth/register', payload)
-      setForm({ username: '', email: '', role: 'cashier', password: '' })
+      setForm({ username: '', email: '', role: 'cashier', password: '', branchId: '' })
       setShowAdd(false)
       await fetchUsers()
       setSuccess('User created successfully')
@@ -288,14 +303,24 @@ function UsersSection() {
                 <option value="cashier">Cashier</option>
               </select>
             </Field>
-            <Field label="Password">
-              <div className="relative">
-                <input type={showPw ? 'text' : 'password'} placeholder="••••••••" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} className={cn(inputCls, 'pr-10')} />
-                <button type="button" onClick={() => setShowPw(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                  {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
+            <Field label="Branch Assignment">
+              <select value={form.branchId} onChange={e => setForm(f => ({ ...f, branchId: e.target.value }))} className={inputCls}>
+                <option value="">— Global / None —</option>
+                {branches.map(b => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
             </Field>
+            <div className="col-span-2">
+              <Field label="Password">
+                <div className="relative">
+                  <input type={showPw ? 'text' : 'password'} placeholder="••••••••" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} className={cn(inputCls, 'pr-10')} />
+                  <button type="button" onClick={() => setShowPw(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
+                    {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </Field>
+            </div>
           </div>
           <div className="flex gap-2 justify-end">
             <button onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Cancel</button>
@@ -315,7 +340,7 @@ function UsersSection() {
           <table className="w-full text-left">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                {['Employee', 'Role', 'Status', ''].map(h => (
+                {['Employee', 'Role', 'Assigned Branch', 'Status', ''].map(h => (
                   <th key={h} className="px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest">{h}</th>
                 ))}
               </tr>
@@ -334,6 +359,9 @@ function UsersSection() {
                   </td>
                   <td className="px-5 py-4">
                     <span className={cn('text-xs font-bold px-2.5 py-1 rounded-full capitalize', ROLE_COLORS[u.role])}>{u.role}</span>
+                  </td>
+                  <td className="px-5 py-4 text-xs font-semibold text-gray-500">
+                    {u.Branch?.name || 'Global / None'}
                   </td>
                   <td className="px-5 py-4">
                     <button onClick={() => toggleActive(u)} className="flex items-center gap-2 text-xs font-semibold">

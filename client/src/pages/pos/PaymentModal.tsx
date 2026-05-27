@@ -4,6 +4,7 @@ import { cn, formatCurrency } from '@/lib/utils'
 import type { CartItem, Sale } from '@/types'
 import api from '@/lib/api'
 import ReceiptModal from '@/components/pos/ReceiptModal'
+import { useAuthStore } from '@/store/authStore'
 
 type PaymentMethod = 'cash' | 'card' | 'm-pesa' | 'credit'
 
@@ -26,6 +27,7 @@ const METHODS: { id: PaymentMethod; label: string; icon: React.ElementType; colo
 ]
 
 export default function PaymentModal({ total, cartItems, discount, customerId, onClose, onComplete }: Props) {
+  const { activeBranchId } = useAuthStore()
   const [method, setMethod]         = useState<PaymentMethod>('cash')
   const [cashInput, setCashInput]   = useState('')
   const [phone, setPhone]           = useState('')
@@ -58,6 +60,7 @@ export default function PaymentModal({ total, cartItems, discount, customerId, o
         paymentMethod: method,
         amountTendered: (method === 'cash' || method === 'credit') ? cashReceived : total,
         customerId: customerId || null,
+        branchId: activeBranchId || null,
         items: cartItems.map(i => ({
           productId: i.product.id,
           quantity:  i.quantity,
