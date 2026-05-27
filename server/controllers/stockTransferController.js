@@ -9,6 +9,15 @@ exports.getTransfers = async (req, res) => {
     const where = {};
     if (status && status !== 'all') where.status = status;
 
+    // Enforce branch filtering for non-admins
+    if (req.user.role !== 'admin' && req.user.Branch) {
+      const branchName = req.user.Branch.name;
+      where[Op.or] = [
+        { fromBranch: branchName },
+        { toBranch:   branchName }
+      ];
+    }
+
     const transfers = await StockTransfer.findAll({
       where,
       include: [

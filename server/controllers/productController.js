@@ -30,7 +30,7 @@ const findBarcodeOwner = async (barcode, excludeId) => {
 // @desc    Get all products (with optional search, category filter, pagination, and branch stock filtering)
 exports.getProducts = async (req, res) => {
   try {
-    const { search, categoryId, branchId, page = 1, limit = 500 } = req.query;
+    const { search, categoryId, branchId, posMode, page = 1, limit = 500 } = req.query;
     const where = { isActive: true };
 
     if (search) {
@@ -42,12 +42,25 @@ exports.getProducts = async (req, res) => {
     }
     if (categoryId) where.categoryId = categoryId;
 
+    // Non-admins must have a branch assigned; block access if not
+    if (req.user.role !== 'admin' && !req.user.branchId) {
+      return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+    }
+
+    const activeBranchId = req.user.role !== 'admin' ? req.user.branchId : branchId;
+
     const include = [Category];
-    if (branchId) {
+    if (activeBranchId) {
+      // In POS mode, only show products with actual stock in this branch.
+      // In inventory mode, show all products assigned to this branch (including zero-stock).
+      const branchStockWhere = posMode === 'true'
+        ? { branchId: activeBranchId, stockQuantity: { [Op.gt]: 0 } }
+        : { branchId: activeBranchId };
+
       include.push({
         model: ProductBranchStock,
-        where: { branchId },
-        required: false
+        where: branchStockWhere,
+        required: true
       });
     }
 
@@ -62,7 +75,7 @@ exports.getProducts = async (req, res) => {
 
     const products = rows.map(r => {
       const json = r.toJSON();
-      if (branchId) {
+      if (activeBranchId) {
         const branchStock = json.ProductBranchStocks?.[0];
         json.stockQuantity = branchStock ? branchStock.stockQuantity : 0;
       }
@@ -81,11 +94,18 @@ exports.getProductByBarcode = async (req, res) => {
     const barcode = normalizeBarcode(req.params.barcode);
     const { branchId } = req.query;
 
+    // Non-admins must have a branch assigned
+    if (req.user.role !== 'admin' && !req.user.branchId) {
+      return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+    }
+
+    const activeBranchId = req.user.role !== 'admin' ? req.user.branchId : branchId;
+
     if (!barcode) return res.status(400).json({ message: 'Barcode is required' });
 
-    // 1. Try to find a specific StockUnit in the branch (if branchId passed)
+    // 1. Try to find a specific StockUnit in the branch (if branch context exists)
     const whereUnit = { barcode, status: 'available' };
-    if (branchId) whereUnit.branchId = branchId;
+    if (activeBranchId) whereUnit.branchId = activeBranchId;
 
     const stockUnit = await StockUnit.findOne({
       where: whereUnit,
@@ -95,9 +115,9 @@ exports.getProductByBarcode = async (req, res) => {
     if (stockUnit) {
       const productJson = stockUnit.Product.toJSON();
       
-      // Override stock count to branch stock if branchId is specified
-      if (branchId) {
-        const branchStock = await ProductBranchStock.findOne({ where: { productId: productJson.id, branchId } });
+      // Override stock count to branch stock if branch context exists
+      if (activeBranchId) {
+        const branchStock = await ProductBranchStock.findOne({ where: { productId: productJson.id, branchId: activeBranchId } });
         productJson.stockQuantity = branchStock ? branchStock.stockQuantity : 0;
       }
 
@@ -120,8 +140,12 @@ exports.getProductByBarcode = async (req, res) => {
     if (!product) return res.status(404).json({ message: 'Product not found' });
     
     const productJson = product.toJSON();
-    if (branchId) {
-      const branchStock = await ProductBranchStock.findOne({ where: { productId: productJson.id, branchId } });
+    if (activeBranchId) {
+      const branchStock = await ProductBranchStock.findOne({ where: { productId: productJson.id, branchId: activeBranchId } });
+      // If we are enforcing branch products, and it's not in this branch, return 404
+      if (req.user.role !== 'admin' && !branchStock) {
+        return res.status(404).json({ message: 'Product not available in this branch' });
+      }
       productJson.stockQuantity = branchStock ? branchStock.stockQuantity : 0;
     }
 
@@ -135,12 +159,14 @@ exports.getProductByBarcode = async (req, res) => {
 exports.getProduct = async (req, res) => {
   try {
     const { branchId } = req.query;
+    const activeBranchId = req.user.role !== 'admin' ? req.user.branchId : branchId;
+
     const include = [Category];
-    if (branchId) {
+    if (activeBranchId) {
       include.push({
         model: ProductBranchStock,
-        where: { branchId },
-        required: false
+        where: { branchId: activeBranchId },
+        required: req.user.role !== 'admin' // Force required if not admin
       });
     }
 
@@ -148,7 +174,7 @@ exports.getProduct = async (req, res) => {
     if (!product) return res.status(404).json({ message: 'Product not found' });
     
     const json = product.toJSON();
-    if (branchId) {
+    if (activeBranchId) {
       const branchStock = json.ProductBranchStocks?.[0];
       json.stockQuantity = branchStock ? branchStock.stockQuantity : 0;
     }
@@ -163,7 +189,11 @@ exports.getProduct = async (req, res) => {
 exports.createProduct = async (req, res) => {
   try {
     const payload = normalizeProductPayload(req.body);
-    const { branchId } = req.body;
+
+    // Non-admins must have a branch assigned
+    if (req.user.role !== 'admin' && !req.user.branchId) {
+      return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+    }
 
     const barcodeOwner = await findBarcodeOwner(payload.barcode);
     if (barcodeOwner) {
@@ -172,12 +202,10 @@ exports.createProduct = async (req, res) => {
 
     const product = await Product.create(payload);
 
-    // Initialize branch stocks
-    await ensureProductStockInitialized(product.id);
-
-    // Assign initial stock to selected branch or the first active branch
+    // Only create a branch stock record if there is actual stock to assign.
+    // Non-admins are locked to their own branch; admins can specify a branchId.
     if (payload.stockQuantity > 0) {
-      let targetBranchId = branchId;
+      let targetBranchId = req.user.role !== 'admin' ? req.user.branchId : (req.body.branchId || null);
       if (!targetBranchId) {
         const firstBranch = await Branch.findOne({ where: { status: 'active' }, order: [['code', 'ASC']] });
         if (firstBranch) targetBranchId = firstBranch.id;
@@ -187,6 +215,8 @@ exports.createProduct = async (req, res) => {
         await adjustBranchStock(product.id, targetBranchId, payload.stockQuantity);
       }
     }
+    // If stockQuantity is 0, no ProductBranchStock record is created — the product
+    // will not appear in any branch's product list until stock is assigned via transfer.
 
     res.status(201).json(product);
   } catch (error) {
@@ -201,7 +231,6 @@ exports.updateProduct = async (req, res) => {
     if (!product) return res.status(404).json({ message: 'Product not found' });
 
     const payload = normalizeProductPayload(req.body);
-    const { branchId } = req.body;
 
     const barcodeOwner = await findBarcodeOwner(payload.barcode, product.id);
     if (barcodeOwner) {
@@ -210,9 +239,10 @@ exports.updateProduct = async (req, res) => {
 
     await product.update(payload);
 
-    // If stock quantity was manually changed, adjust the stock in the specific branch
+    // If stock quantity was manually changed, adjust the stock in the specific branch.
+    // Non-admins are locked to their own branch.
     if (payload.stockQuantity !== undefined) {
-      let targetBranchId = branchId;
+      let targetBranchId = req.user.role !== 'admin' ? req.user.branchId : (req.body.branchId || null);
       if (!targetBranchId) {
         const firstBranch = await Branch.findOne({ where: { status: 'active' }, order: [['code', 'ASC']] });
         if (firstBranch) targetBranchId = firstBranch.id;
@@ -222,7 +252,7 @@ exports.updateProduct = async (req, res) => {
         const record = await ProductBranchStock.findOne({ where: { productId: product.id, branchId: targetBranchId } });
         const currentStock = record ? record.stockQuantity : 0;
         const diff = payload.stockQuantity - currentStock;
-        await adjustBranchStock(product.id, targetBranchId, diff);
+        if (diff !== 0) await adjustBranchStock(product.id, targetBranchId, diff);
       }
     }
 

@@ -8,6 +8,7 @@ import {
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import type { Sale } from '@/types'
 import api from '@/lib/api'
+import { useAuthStore } from '@/store/authStore'
 import InvoiceModal from '@/components/orders/InvoiceModal'
 import ReceiptModal from '@/components/pos/ReceiptModal'
 import PaymentRecordModal from '@/components/orders/PaymentRecordModal'
@@ -32,6 +33,7 @@ const PAYMENT_CONFIG: Record<string, { icon: React.ElementType; label: string }>
 type StatusFilter = 'all' | 'completed' | 'partially_paid' | 'unpaid' | 'refunded' | 'cancelled'
 
 export default function OrdersPage() {
+  const { activeBranchId } = useAuthStore()
   const [sales, setSales]                 = useState<Sale[]>([])
   const [loading, setLoading]             = useState(true)
   const [search, setSearch]               = useState('')
@@ -45,14 +47,16 @@ export default function OrdersPage() {
   const fetchSales = useCallback(async () => {
     setLoading(true)
     try {
-      const { data } = await api.get('/sales', { params: { limit: 200 } })
+      const params: any = { limit: 200 }
+      if (activeBranchId) params.branchId = activeBranchId
+      const { data } = await api.get('/sales', { params })
       setSales(data.sales)
     } catch (err) {
       console.error(err)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [activeBranchId])
 
   useEffect(() => { fetchSales() }, [fetchSales])
 

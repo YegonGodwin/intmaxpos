@@ -4,13 +4,23 @@ const { Op } = require('sequelize');
 // @desc    Get sales summary (total sales, count) for a date range
 exports.getSalesSummary = async (req, res) => {
   try {
-    const { startDate, endDate } = req.query;
+    const { startDate, endDate, branchId } = req.query;
     
     const where = {};
     if (startDate && endDate) {
       where.createdAt = {
         [Op.between]: [new Date(startDate), new Date(endDate)]
       };
+    }
+
+    // Enforce branch filtering
+    if (req.user.role !== 'admin') {
+      if (!req.user.branchId) {
+        return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+      }
+      where.branchId = req.user.branchId;
+    } else if (branchId) {
+      where.branchId = branchId;
     }
 
     const summary = await Sale.findAll({
@@ -33,6 +43,17 @@ exports.getSalesSummary = async (req, res) => {
 exports.getTopProducts = async (req, res) => {
   try {
     const limit = parseInt(req.query.limit) || 5;
+    const { branchId } = req.query;
+
+    const where = {};
+    if (req.user.role !== 'admin') {
+      if (!req.user.branchId) {
+        return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+      }
+      where.branchId = req.user.branchId;
+    } else if (branchId) {
+      where.branchId = branchId;
+    }
 
     const topProducts = await SaleItem.findAll({
       attributes: [
@@ -40,7 +61,15 @@ exports.getTopProducts = async (req, res) => {
         [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'totalSold'],
         [sequelize.fn('SUM', sequelize.col('SaleItem.totalPrice')), 'totalRevenue']
       ],
-      include: [{ model: Product, attributes: ['name', 'sku'] }],
+      include: [
+        { model: Product, attributes: ['name', 'sku'] },
+        { 
+          model: Sale, 
+          attributes: [], 
+          where,
+          required: true 
+        }
+      ],
       group: ['SaleItem.productId', 'Product.id'],
       order: [[sequelize.literal('"totalSold"'), 'DESC']],
       limit,
@@ -57,13 +86,38 @@ exports.getTopProducts = async (req, res) => {
 // @desc    Get low stock alerts
 exports.getLowStockAlerts = async (req, res) => {
   try {
+    const { branchId } = req.query;
+
+    // Non-admins must have a branch assigned
+    if (req.user.role !== 'admin' && !req.user.branchId) {
+      return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+    }
+
+    const activeBranchId = req.user.role !== 'admin' ? req.user.branchId : branchId;
+
+    const { ProductBranchStock, Branch } = require('../models');
+
     const products = await Product.findAll({
       where: {
-        stockQuantity: {
-          [Op.lte]: sequelize.col('minStockLevel')
-        }
+        isActive: true,
+        // If no specific branch, check global stock level
+        ...( !activeBranchId && {
+          stockQuantity: {
+            [Op.lte]: sequelize.col('minStockLevel')
+          }
+        })
       },
-      include: [Category]
+      include: [
+        Category,
+        ...( activeBranchId ? [{
+          model: ProductBranchStock,
+          where: { 
+            branchId: activeBranchId,
+            stockQuantity: { [Op.lte]: sequelize.col('Product.minStockLevel') }
+          },
+          required: true
+        }] : [])
+      ]
     });
 
     res.json(products);
@@ -77,15 +131,27 @@ exports.getLowStockAlerts = async (req, res) => {
 exports.getSalesTrends = async (req, res) => {
   try {
     const days = parseInt(req.query.days) || 7;
+    const { branchId } = req.query;
     const dateLimit = new Date();
     dateLimit.setDate(dateLimit.getDate() - days);
 
+    const where = {
+      createdAt: {
+        [Op.gte]: dateLimit
+      }
+    };
+
+    if (req.user.role !== 'admin') {
+      if (!req.user.branchId) {
+        return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+      }
+      where.branchId = req.user.branchId;
+    } else if (branchId) {
+      where.branchId = branchId;
+    }
+
     const trends = await Sale.findAll({
-      where: {
-        createdAt: {
-          [Op.gte]: dateLimit
-        }
-      },
+      where,
       attributes: [
         [sequelize.fn('date_trunc', 'day', sequelize.col('createdAt')), 'date'],
         [sequelize.fn('SUM', sequelize.col('totalAmount')), 'dailyRevenue']

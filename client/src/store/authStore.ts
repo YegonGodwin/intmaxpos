@@ -36,7 +36,11 @@ export const useAuthStore = create<AuthStore>()(
         activeBranchName: user.Branch?.name || null
       }),
       logout: ()            => set({ user: null, token: null, activeBranchId: null, activeBranchName: null }),
-      setActiveBranch: (id, name) => set({ activeBranchId: id, activeBranchName: name }),
+      setActiveBranch: (id, name) => set((state) => {
+        // Non-admins are locked to their assigned branch
+        if (state.user && state.user.role !== 'admin') return state;
+        return { activeBranchId: id, activeBranchName: name };
+      }),
     }),
     {
       name:    'intmax-auth',

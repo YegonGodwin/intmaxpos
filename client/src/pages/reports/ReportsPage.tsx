@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import api from '@/lib/api'
+import { useAuthStore } from '@/store/authStore'
 
 type Period = 'today' | 'week' | 'month'
 
@@ -35,6 +36,7 @@ interface TopProduct  { productId: string; totalSold: string; totalRevenue: stri
 interface LowStock    { id: string; name: string; sku: string; stockQuantity: number; minStockLevel: number }
 
 export default function ReportsPage() {
+  const { activeBranchId } = useAuthStore()
   const [period, setPeriod]           = useState<Period>('week')
   const [loading, setLoading]         = useState(true)
   const [summary, setSummary]         = useState<SummaryData | null>(null)
@@ -44,12 +46,15 @@ export default function ReportsPage() {
 
   useEffect(() => {
     const { startDate, endDate, days } = getDateRange(period)
+    const params: any = {}
+    if (activeBranchId) params.branchId = activeBranchId
+
     setLoading(true)
     Promise.all([
-      api.get('/reports/summary',      { params: { startDate, endDate } }),
-      api.get('/reports/trends',       { params: { days } }),
-      api.get('/reports/top-products', { params: { limit: 5 } }),
-      api.get('/reports/low-stock'),
+      api.get('/reports/summary',      { params: { ...params, startDate, endDate } }),
+      api.get('/reports/trends',       { params: { ...params, days } }),
+      api.get('/reports/top-products', { params: { ...params, limit: 5 } }),
+      api.get('/reports/low-stock',    { params }),
     ])
       .then(([sumRes, trendRes, topRes, lowRes]) => {
         setSummary(sumRes.data)
@@ -59,7 +64,7 @@ export default function ReportsPage() {
       })
       .catch(console.error)
       .finally(() => setLoading(false))
-  }, [period])
+  }, [period, activeBranchId])
 
   const revenue    = Number(summary?.totalRevenue ?? 0)
   const orderCount = Number(summary?.totalSalesCount ?? 0)

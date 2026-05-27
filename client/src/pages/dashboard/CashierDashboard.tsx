@@ -28,7 +28,7 @@ interface DashData {
 
 export default function CashierDashboard() {
   const navigate    = useNavigate()
-  const { user }    = useAuthStore()
+  const { user, activeBranchId }    = useAuthStore()
   const [data, setData]       = useState<DashData | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -38,9 +38,13 @@ export default function CashierDashboard() {
 
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10)
+    const params: any = {}
+    if (activeBranchId) params.branchId = activeBranchId
+
+    setLoading(true)
     Promise.all([
-      api.get('/reports/summary', { params: { startDate: today, endDate: today } }),
-      api.get('/sales',           { params: { limit: 10 } }),
+      api.get('/reports/summary', { params: { ...params, startDate: today, endDate: today } }),
+      api.get('/sales',           { params: { ...params, limit: 10 } }),
     ])
       .then(([sumRes, salesRes]) => {
         const allSales: MySale[] = salesRes.data.sales
@@ -69,7 +73,7 @@ export default function CashierDashboard() {
       })
       .catch(console.error)
       .finally(() => setLoading(false))
-  }, [])
+  }, [activeBranchId])
 
   if (loading) {
     return (

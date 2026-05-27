@@ -39,7 +39,8 @@ const EMPTY_FORM = { name: '', price: '', categoryId: '', stock: '', sku: '', ba
 type FormState = typeof EMPTY_FORM
 
 export default function ProductsPage() {
-  const { activeBranchId } = useAuthStore()
+  const { activeBranchId, activeBranchName, user } = useAuthStore()
+  const isAdmin = user?.role === 'admin'
   const [products, setProducts]       = useState<Product[]>([])
   const [categories, setCategories]   = useState<Category[]>([])
   const [branches, setBranches]       = useState<Branch[]>([])
@@ -439,16 +440,23 @@ export default function ProductsPage() {
           />
         </div>
         <div className="flex gap-2 flex-wrap items-center">
-          <select
-            value={branchFilter}
-            onChange={e => setBranchFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-50 text-gray-500 border border-gray-200 outline-none focus:border-[var(--sf-orange)] transition cursor-pointer"
-          >
-            <option value="">All Branches (Global Total)</option>
-            {branches.map(b => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
+          {isAdmin ? (
+            <select
+              value={branchFilter}
+              onChange={e => setBranchFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-50 text-gray-500 border border-gray-200 outline-none focus:border-[var(--sf-orange)] transition cursor-pointer"
+            >
+              <option value="">All Branches (Global Total)</option>
+              {branches.map(b => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 bg-orange-50 text-[var(--sf-orange)] text-xs font-bold px-3 py-1.5 rounded-lg border border-orange-100/40">
+              <span className="w-1.5 h-1.5 bg-[var(--sf-orange)] rounded-full" />
+              {activeBranchName || 'Your Branch'}
+            </span>
+          )}
           <div className="w-px bg-gray-200 self-stretch" />
           {catOptions.map(c => (
             <button key={c} onClick={() => setCatFilter(c)}

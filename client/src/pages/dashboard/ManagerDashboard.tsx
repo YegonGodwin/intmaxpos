@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import api from '@/lib/api'
+import { useAuthStore } from '@/store/authStore'
 
 const SALES_TARGET = 50000
 
@@ -46,6 +47,7 @@ interface DashData {
 
 export default function ManagerDashboard() {
   const navigate = useNavigate()
+  const { activeBranchId } = useAuthStore()
   const [data, setData]       = useState<DashData | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -54,11 +56,15 @@ export default function ManagerDashboard() {
 
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10)
+    const params: any = {}
+    if (activeBranchId) params.branchId = activeBranchId
+
+    setLoading(true)
     Promise.all([
-      api.get('/reports/summary', { params: { startDate: today, endDate: today } }),
-      api.get('/reports/low-stock'),
-      api.get('/stock-transfers', { params: { status: 'pending' } }),
-      api.get('/sales',           { params: { limit: 5 } }),
+      api.get('/reports/summary', { params: { ...params, startDate: today, endDate: today } }),
+      api.get('/reports/low-stock', { params }),
+      api.get('/stock-transfers', { params: { ...params, status: 'pending' } }),
+      api.get('/sales',           { params: { ...params, limit: 5 } }),
     ])
       .then(([sumRes, lowRes, tfrRes, salesRes]) => {
         const sales: RecentSale[] = salesRes.data.sales
@@ -77,7 +83,7 @@ export default function ManagerDashboard() {
       })
       .catch(console.error)
       .finally(() => setLoading(false))
-  }, [])
+  }, [activeBranchId])
 
   if (loading) {
     return (

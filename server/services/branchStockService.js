@@ -36,11 +36,9 @@ async function syncGlobalStock(productId, transaction = null) {
 
 /**
  * Adjusts stock level of a product in a specific branch and syncs global stock.
+ * Only creates a record for the target branch — does NOT pre-initialize all branches.
  */
 async function adjustBranchStock(productId, branchId, quantityChange, transaction = null) {
-  // Ensure initialized first
-  await ensureProductStockInitialized(productId, transaction);
-
   const [stockRecord] = await ProductBranchStock.findOrCreate({
     where: { productId, branchId },
     defaults: { stockQuantity: 0 },

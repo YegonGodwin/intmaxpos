@@ -76,7 +76,7 @@ export default function PosPage() {
 
   useEffect(() => {
     setLoading(true)
-    const params: any = { limit: 200 }
+    const params: any = { limit: 200, posMode: 'true' }
     if (activeBranchId) params.branchId = activeBranchId
 
     api.get('/products', { params })

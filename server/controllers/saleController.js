@@ -9,7 +9,14 @@ exports.createSale = async (req, res) => {
     const { items, paymentMethod, customerId, amountTendered, notes, branchId } = req.body;
     let totalAmount = 0;
 
-    let activeBranchId = branchId || req.user.branchId;
+    // Non-admins must use their assigned branch only
+    if (req.user.role !== 'admin' && !req.user.branchId) {
+      await transaction.rollback();
+      return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+    }
+
+    // Non-admins cannot override their branch; admins can specify or fall back to first active branch
+    let activeBranchId = req.user.role !== 'admin' ? req.user.branchId : (branchId || null);
     if (!activeBranchId) {
       const firstBranch = await Branch.findOne({ where: { status: 'active' }, order: [['code', 'ASC']], transaction });
       if (firstBranch) activeBranchId = firstBranch.id;
@@ -145,7 +152,17 @@ exports.getSales = async (req, res) => {
     const where = {};
 
     if (status) where.status = status;
-    if (branchId) where.branchId = branchId;
+    
+    // Enforce branch filtering — non-admins are locked to their assigned branch
+    if (req.user.role !== 'admin') {
+      if (!req.user.branchId) {
+        return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+      }
+      where.branchId = req.user.branchId;
+    } else if (branchId) {
+      where.branchId = branchId;
+    }
+
     if (startDate && endDate) {
       where.createdAt = { [Op.between]: [new Date(startDate), new Date(endDate)] };
     }

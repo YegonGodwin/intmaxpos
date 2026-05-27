@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import api from '@/lib/api'
+import { useAuthStore } from '@/store/authStore'
 
 interface DashData {
   revenue:          number
@@ -22,6 +23,7 @@ interface DashData {
 
 export default function AdminDashboard() {
   const navigate = useNavigate()
+  const { activeBranchId } = useAuthStore()
   const [data, setData]       = useState<DashData | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -30,14 +32,18 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10)
+    const params: any = {}
+    if (activeBranchId) params.branchId = activeBranchId
+
+    setLoading(true)
     Promise.all([
-      api.get('/reports/summary',      { params: { startDate: today, endDate: today } }),
+      api.get('/reports/summary',      { params: { ...params, startDate: today, endDate: today } }),
       api.get('/customers',            { params: { limit: 1 } }),
-      api.get('/reports/low-stock'),
-      api.get('/stock-transfers',      { params: { status: 'pending' } }),
+      api.get('/reports/low-stock',    { params }),
+      api.get('/stock-transfers',      { params: { ...params, status: 'pending' } }),
       api.get('/suppliers/purchase-orders'),
-      api.get('/sales',                { params: { limit: 5 } }),
-      api.get('/reports/top-products', { params: { limit: 5 } }),
+      api.get('/sales',                { params: { ...params, limit: 5 } }),
+      api.get('/reports/top-products', { params: { ...params, limit: 5 } }),
     ])
       .then(([sumRes, custRes, lowRes, tfrRes, poRes, salesRes, topRes]) => {
         setData({
@@ -54,7 +60,7 @@ export default function AdminDashboard() {
       })
       .catch(console.error)
       .finally(() => setLoading(false))
-  }, [])
+  }, [activeBranchId])
 
   if (loading) {
     return (

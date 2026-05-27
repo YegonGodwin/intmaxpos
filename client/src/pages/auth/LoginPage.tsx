@@ -39,7 +39,14 @@ export default function LoginPage() {
     try {
       const { data } = await api.post('/auth/login', { email, password })
       const role = data.role as UserRole
-      login({ id: data.id, name: data.username, email: data.email, role }, data.token)
+      login({ 
+        id: data.id, 
+        name: data.username, 
+        email: data.email, 
+        role,
+        branchId: data.branchId,
+        Branch: data.Branch
+      }, data.token)
       navigate(ROLE_HOME[role], { replace: true })
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
