@@ -97,7 +97,7 @@ export default function InvoiceModal({ saleId, onClose }: Props) {
                     <img src="/esna.png" alt="Logo" className="h-12 w-12 object-contain" />
                   </div>
                   <div>
-                    <p className="text-2xl font-black tracking-tight">INTMAX POS</p>
+                    <p className="text-2xl font-black tracking-tight">ESNA LIMITED</p>
                     <p className="text-[10px] text-white/70 mt-1 uppercase tracking-wide">Your Business Address Here</p>
                     <p className="text-[10px] text-white/70">Tel: +254 700 000 000</p>
                   </div>
@@ -220,7 +220,7 @@ export default function InvoiceModal({ saleId, onClose }: Props) {
               {/* Footer note */}
               <div className="border-t border-gray-100 pt-6 text-center space-y-1.5">
                 <p className="text-[10px] text-gray-400 font-medium">This is a computer-generated invoice and does not require a signature.</p>
-                <p className="text-xs font-black text-[#222659] uppercase tracking-tighter italic">Thank you for your business — INTMAX POS</p>
+                <p className="text-xs font-black text-[#222659] uppercase tracking-tighter italic">Thank you for your business — ESNA LIMITED</p>
               </div>
             </div>
           )}
