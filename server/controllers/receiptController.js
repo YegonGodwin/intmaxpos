@@ -5,7 +5,7 @@ const { Sale, SaleItem, Product, User, Customer } = require('../models');
 
 // Load logo into buffer for better reliability
 let LOGO_BUFFER = null;
-const LOGO_PATH = path.resolve(__dirname, '../../client/public/poslogo.png');
+const LOGO_PATH = path.resolve(__dirname, '../../client/public/esna.png');
 
 try {
   if (fs.existsSync(LOGO_PATH)) {
@@ -46,16 +46,15 @@ function buildReceipt(doc, sale) {
   let   y   = 50;
 
   // ── Header ──
-  const logoW = 110;
-  const logoH = 45;
+  const logoW = 100;
+  const logoH = 40;
   const logoX = L + (W - logoW) / 2;
-  
+
   if (LOGO_BUFFER) {
     try {
-      // Use #222659 as requested for the logo background
-      doc.roundedRect(logoX - 5, y - 5, logoW + 10, logoH + 10, 8).fill('#222659');
-      doc.image(LOGO_BUFFER, logoX, y, { width: logoW, height: logoH });
-      y += logoH + 20; 
+      doc.roundedRect(logoX - 8, y, logoW + 16, logoH + 16, 8).fill('#222659');
+      doc.image(LOGO_BUFFER, logoX, y + 8, { width: logoW, height: logoH });
+      y += logoH + 32;
     } catch (err) {
       console.error('Error rendering logo buffer in buildReceipt:', err);
       doc.fillColor('#000000').fontSize(18).font('Helvetica-Bold')
@@ -169,35 +168,36 @@ function buildInvoice(doc, sale) {
   const R = 545;
   const W = R - L;
 
-  // Header band
-  doc.rect(L, 40, W, 70).fill('#222659');
-  
+  // Header band — tall enough to contain logo + two lines of text
+  doc.rect(L, 40, W, 80).fill('#222659');
+
   if (LOGO_BUFFER) {
     try {
-      // Use #222659 for the logo container as well
-      doc.roundedRect(L + 12, 46, 58, 58, 8).fill('#ffffff'); // keeping white bg for logo readability
-      doc.image(LOGO_BUFFER, L + 16, 50, { height: 50 });
+      doc.roundedRect(L + 12, 50, 60, 60, 6).fill('#ffffff');
+      doc.image(LOGO_BUFFER, L + 14, 54, { width: 56, height: 52 });
     } catch (err) {
       console.error('Error rendering logo buffer in buildInvoice:', err);
       doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold')
-         .text(BRAND_NAME, L + 16, 55, { width: 200 });
+         .text(BRAND_NAME, L + 16, 62, { width: 200 });
     }
   } else {
     doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold')
-       .text(BRAND_NAME, L + 16, 55, { width: 200 });
+       .text(BRAND_NAME, L + 16, 62, { width: 200 });
   }
-  doc.fontSize(8).font('Helvetica').fillColor('rgba(255,255,255,0.7)')
-     .text(BRAND_ADDR, L + 80, 55)
-     .text(`${BRAND_PHONE}  |  ${BRAND_EMAIL}`, L + 80, 66);
 
-  // INVOICE label
-  doc.fillColor('#ffffff').fontSize(28).font('Helvetica-Bold')
-     .text('INVOICE', R - 130, 52, { width: 130, align: 'right' });
-  doc.fillColor('#ffffff').fontSize(9).font('Helvetica')
-     .text(`#INV-${sale.id.slice(-8).toUpperCase()}`, R - 130, 88, { width: 130, align: 'right' });
+  // Brand text — starts after logo box (L + 12 + 60 + 10 = L + 82)
+  doc.fontSize(8).font('Helvetica').fillColor('rgba(255,255,255,0.75)')
+     .text(BRAND_ADDR,                          L + 84, 60, { lineBreak: false })
+     .text(`${BRAND_PHONE}  |  ${BRAND_EMAIL}`, L + 84, 74, { lineBreak: false });
+
+  // INVOICE label — right-aligned inside band
+  doc.fillColor('#ffffff').fontSize(26).font('Helvetica-Bold')
+     .text('INVOICE', R - 140, 52, { width: 140, align: 'right', lineBreak: false });
+  doc.fillColor('rgba(255,255,255,0.65)').fontSize(9).font('Helvetica')
+     .text(`#INV-${sale.id.slice(-8).toUpperCase()}`, R - 140, 86, { width: 140, align: 'right', lineBreak: false });
 
   doc.fillColor('#000000');
-  let y = 130;
+  let y = 140;
 
   // Bill-to / details grid
   doc.roundedRect(L, y, (W / 2) - 8, 80, 6).fill('#f5f5f8');

@@ -82,7 +82,7 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
             {/* Store header */}
             <div className="center text-center space-y-1">
               <div className="bg-[#222659] p-2 rounded-lg inline-block mb-1">
-                <img src="/poslogo.png" alt="Logo" className="h-10 w-24 object-contain" />
+                <img src="/esna.png" alt="Logo" className="h-10 w-24 object-contain" />
               </div>
               <p className="bold font-bold text-sm text-[#222659] tracking-tight">INTMAX POS</p>
               <p className="text-gray-400 text-[9px] uppercase tracking-wider">{BRAND_ADDR}</p>

@@ -94,7 +94,7 @@ export default function InvoiceModal({ saleId, onClose }: Props) {
               <div className="flex justify-between items-start bg-[#222659] p-6 rounded-2xl text-white">
                 <div className="flex items-start gap-4">
                   <div className="bg-white p-2 rounded-xl shadow-inner">
-                    <img src="/poslogo.png" alt="Logo" className="h-12 w-12 object-contain" />
+                    <img src="/esna.png" alt="Logo" className="h-12 w-12 object-contain" />
                   </div>
                   <div>
                     <p className="text-2xl font-black tracking-tight">INTMAX POS</p>

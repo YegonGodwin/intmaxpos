@@ -360,7 +360,6 @@ exports.getPrintBarcodeData = async (req, res) => {
       product: {
         id: product.id,
         name: product.name,
-        sku: product.sku,
         unit: product.unit,
         category: product.Category?.name || null,
       },

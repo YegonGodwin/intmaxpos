@@ -270,7 +270,7 @@ export default function ProductsPage() {
   // Builds the shared A4 print HTML: one label per stock unit, stacked vertically.
   const buildA4PrintHtml = (
     title: string,
-    labels: Array<{ name: string; category: string; sku: string; barcode: string; unit: string; unitNum: number; totalUnits: number }>
+    labels: Array<{ name: string; category: string; barcode: string; unit: string; unitNum: number; totalUnits: number }>
   ): string => {
     const labelsHtml = labels.map(l => {
       const svg = code39Svg(l.barcode)
@@ -284,7 +284,7 @@ export default function ProductsPage() {
           <div class="barcode-wrap">${svg}</div>
           <div class="barcode-num">${escapeHtml(display)}</div>
           <div class="label-footer">
-            <span class="sku">SKU: ${escapeHtml(l.sku)}</span>
+            <span class="cat">${escapeHtml(l.category)}</span>
             <span class="unit-count">${l.unitNum} / ${l.totalUnits} ${escapeHtml(l.unit)}</span>
           </div>
         </div>`
@@ -356,7 +356,7 @@ export default function ProductsPage() {
       border-top: 1px dashed #ccc;
       padding-top: 5px;
     }
-    .sku { font-size: 10px; color: #888; font-family: monospace; }
+    .cat { font-size: 10px; color: #888; font-style: italic; }
     .unit-count { font-size: 10px; font-weight: 700; color: #555; background: #f5f5f5; padding: 2px 6px; border-radius: 4px; }
     @media print {
       body { background: #fff; }
@@ -383,13 +383,12 @@ export default function ProductsPage() {
         quantity: overrideQty,
       })
       const { product: p, unitBarcodes } = data as {
-        product: { name: string; category: string | null; sku: string; unit: string }
+        product: { name: string; category: string | null; unit: string }
         unitBarcodes: string[]
       }
       const labels = unitBarcodes.map((barcode, i) => ({
         name: p.name,
         category: p.category ?? '',
-        sku: p.sku,
         barcode,
         unit: p.unit,
         unitNum: i + 1,
@@ -406,7 +405,6 @@ export default function ProductsPage() {
       const labels = [{
         name: product.name,
         category: product.Category?.name ?? '',
-        sku: product.sku ?? '',
         barcode: product.barcode,
         unit: product.unit ?? 'pcs',
         unitNum: 1,
@@ -423,7 +421,7 @@ export default function ProductsPage() {
   const printBulkBarcodeLabels = async (selectedProducts: Product[]) => {
     if (selectedProducts.length === 0) return
 
-    const allLabels: Array<{ name: string; category: string; sku: string; barcode: string; unit: string; unitNum: number; totalUnits: number }> = []
+    const allLabels: Array<{ name: string; category: string; barcode: string; unit: string; unitNum: number; totalUnits: number }> = []
 
     for (const p of selectedProducts) {
       try {
@@ -431,14 +429,13 @@ export default function ProductsPage() {
           branchId: activeBranchId || undefined,
         })
         const { product: pd, unitBarcodes } = data as {
-          product: { name: string; category: string | null; sku: string; unit: string }
+          product: { name: string; category: string | null; unit: string }
           unitBarcodes: string[]
         }
         unitBarcodes.forEach((barcode, i) => {
           allLabels.push({
             name: pd.name,
             category: pd.category ?? '',
-            sku: pd.sku,
             barcode,
             unit: pd.unit,
             unitNum: i + 1,
@@ -451,7 +448,6 @@ export default function ProductsPage() {
         allLabels.push({
           name: p.name,
           category: p.Category?.name ?? '',
-          sku: p.sku ?? '',
           barcode: p.barcode,
           unit: p.unit ?? 'pcs',
           unitNum: 1,
