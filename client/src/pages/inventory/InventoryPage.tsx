@@ -298,9 +298,9 @@ export default function ProductsPage() {
   <style>
     @page { size: A4 portrait; margin: 12mm 10mm; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: Arial, Helvetica, sans-serif; background: #fff; }
+    body { font-family: Arial, Helvetica, sans-serif; background: #fff; display: flex; flex-direction: column; align-items: center; }
     .label {
-      width: 100%;
+      width: 320px;
       border: 1.5px solid #222;
       border-radius: 6px;
       padding: 10px 14px;
@@ -360,7 +360,7 @@ export default function ProductsPage() {
     .unit-count { font-size: 10px; font-weight: 700; color: #555; background: #f5f5f5; padding: 2px 6px; border-radius: 4px; }
     @media print {
       body { background: #fff; }
-      .label { border-radius: 0; border-color: #000; margin-bottom: 8px; }
+      .label { border-radius: 0; border-color: #000; margin-bottom: 8px; width: 320px; }
     }
   </style>
 </head>
@@ -606,7 +606,7 @@ export default function ProductsPage() {
                     />
                   </th>
                   {['Product', 'SKU', 'Barcode', 'Category', 'Price', 'Stock', 'Status', ''].map(h => (
-                    <th key={h} className="px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">{h}</th>
+                    <th key={h} className={`px-5 py-3.5 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap${h === 'Barcode' ? ' text-center px-3' : ''}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -653,13 +653,13 @@ export default function ProductsPage() {
                       <td className="px-5 py-4">
                         <span className="text-xs font-mono text-gray-400 bg-gray-50 px-2 py-1 rounded-md">{product.sku}</span>
                       </td>
-                      <td className="px-5 py-4">
+                      <td className="px-3 py-4 text-center">
                         {product.barcode ? (
-                          <span className="text-xs font-mono text-[var(--sf-blue)] bg-blue-50 px-2 py-1 rounded-md">
+                          <span className="text-[11px] font-mono text-[var(--sf-blue)] bg-blue-50 px-1.5 py-0.5 rounded-md">
                             {formatBarcodeDisplay(product.barcode)}
                           </span>
                         ) : (
-                          <span className="text-xs text-gray-300">Not assigned</span>
+                          <span className="text-xs text-gray-300">—</span>
                         )}
                       </td>
                       <td className="px-5 py-4">
