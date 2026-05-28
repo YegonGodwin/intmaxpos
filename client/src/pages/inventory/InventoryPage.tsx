@@ -284,7 +284,7 @@ export default function ProductsPage() {
           <div class="barcode-wrap">${svg}</div>
           <div class="barcode-num">${escapeHtml(display)}</div>
           <div class="label-footer">
-            <span class="cat">${escapeHtml(l.category)}</span>
+            <span class="cat">Esna Limited</span>
             <span class="unit-count">${l.unitNum} / ${l.totalUnits} ${escapeHtml(l.unit)}</span>
           </div>
         </div>`
