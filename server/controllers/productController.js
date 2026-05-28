@@ -302,7 +302,7 @@ exports.generateBulkBarcodes = async (req, res) => {
   }
 };
 
-// @desc    Get product info + stock count for barcode label printing
+// @desc    Generate+persist StockUnit records and return their unique barcodes for label printing
 // POST /products/:id/print-barcodes  body: { quantity?: number, branchId?: string }
 exports.getPrintBarcodeData = async (req, res) => {
   try {
@@ -310,6 +310,8 @@ exports.getPrintBarcodeData = async (req, res) => {
     if (!product) return res.status(404).json({ message: 'Product not found' });
 
     const { branchId, quantity } = req.body;
+    const barcodeService = require('../services/barcodeService');
+
     const activeBranchId = req.user.role !== 'admin' ? req.user.branchId : (branchId || null);
 
     let stockCount = product.stockQuantity;
@@ -318,20 +320,51 @@ exports.getPrintBarcodeData = async (req, res) => {
       stockCount = branchStock ? branchStock.stockQuantity : 0;
     }
 
-    const labelCount = quantity && quantity > 0 ? Math.min(quantity, stockCount || quantity) : (stockCount || 1);
+    const labelCount = quantity && quantity > 0 ? quantity : (stockCount || 1);
+
+    // Find existing available StockUnit barcodes for this product+branch
+    const existingUnits = await StockUnit.findAll({
+      where: {
+        productId: product.id,
+        status: 'available',
+        ...(activeBranchId ? { branchId: activeBranchId } : {}),
+      },
+      attributes: ['barcode'],
+      order: [['createdAt', 'ASC']],
+      raw: true,
+    });
+
+    let unitBarcodes = existingUnits.map(u => u.barcode);
+
+    // Generate and persist any missing units
+    const missing = labelCount - unitBarcodes.length;
+    if (missing > 0) {
+      const newBarcodes = await barcodeService.generateUnitBarcode(product.id, missing);
+      const barcodeArray = Array.isArray(newBarcodes) ? newBarcodes : [newBarcodes];
+
+      for (const barcode of barcodeArray) {
+        await StockUnit.create({
+          productId: product.id,
+          barcode,
+          status: 'available',
+          branchId: activeBranchId || null,
+        });
+        unitBarcodes.push(barcode);
+      }
+    }
+
+    // Trim to labelCount in case existing units exceed the requested quantity
+    unitBarcodes = unitBarcodes.slice(0, labelCount);
 
     res.json({
       product: {
         id: product.id,
         name: product.name,
         sku: product.sku,
-        barcode: product.barcode,
-        price: product.price,
         unit: product.unit,
         category: product.Category?.name || null,
       },
-      labelCount,
-      stockQuantity: stockCount,
+      unitBarcodes,
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

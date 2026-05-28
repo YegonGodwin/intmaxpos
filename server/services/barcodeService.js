@@ -137,30 +137,39 @@ const generateBulkBarcodes = async (productIds = null, overwrite = false) => {
 };
 
 /**
- * Generates a unique barcode for a specific stock unit.
- * Format: [ProductBarcode/SKU]-U[Serial]
+ * Derives a 2-letter prefix from a product name.
+ * Multi-word: initials of first two words (e.g. "Fresh Milk" → "FM").
+ * Single word: first two letters (e.g. "Bread" → "BR").
+ */
+const namePrefix = (name) => {
+  const words = name.trim().toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]);
+  return words[0].slice(0, 2).padEnd(2, 'X');
+};
+
+/**
+ * Generates unique unit barcodes using a name-derived 2-letter prefix + 4-digit serial.
+ * Format: FM-0001, FM-0002, … (continuing from the highest existing serial for that prefix)
+ * Serials are global per prefix across all StockUnits to avoid collisions.
  */
 const generateUnitBarcode = async (productId, count = 1) => {
   const { StockUnit } = require('../models');
   const product = await Product.findByPk(productId);
   if (!product) throw new Error('Product not found');
 
-  const baseBarcode = product.barcode || product.sku;
-  
-  // Find current max serial for this product's units
+  const prefix = namePrefix(product.name);
+  const likePrefix = `${prefix}-`;
+
+  // Find the highest existing serial for this prefix across ALL stock units
   const existingUnits = await StockUnit.findAll({
-    where: {
-      productId,
-      barcode: { [Op.like]: `${baseBarcode}-U%` }
-    },
+    where: { barcode: { [Op.like]: `${likePrefix}%` } },
     attributes: ['barcode'],
     raw: true
   });
 
   let maxSerial = 0;
-  const prefix = `${baseBarcode}-U`;
   for (const unit of existingUnits) {
-    const serialStr = unit.barcode.replace(prefix, '');
+    const serialStr = unit.barcode.slice(likePrefix.length);
     if (/^\d+$/.test(serialStr)) {
       const serial = parseInt(serialStr, 10);
       if (serial > maxSerial) maxSerial = serial;
@@ -169,8 +178,7 @@ const generateUnitBarcode = async (productId, count = 1) => {
 
   const generatedBarcodes = [];
   for (let i = 1; i <= count; i++) {
-    const nextSerial = maxSerial + i;
-    generatedBarcodes.push(`${prefix}${String(nextSerial).padStart(3, '0')}`);
+    generatedBarcodes.push(`${likePrefix}${String(maxSerial + i).padStart(4, '0')}`);
   }
 
   return count === 1 ? generatedBarcodes[0] : generatedBarcodes;
@@ -178,6 +186,7 @@ const generateUnitBarcode = async (productId, count = 1) => {
 
 module.exports = {
   generateCategoryPrefix,
+  namePrefix,
   getNextBarcodeForCategory,
   generateBulkBarcodes,
   generateUnitBarcode

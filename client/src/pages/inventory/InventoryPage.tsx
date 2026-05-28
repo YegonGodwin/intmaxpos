@@ -175,8 +175,8 @@ export default function ProductsPage() {
       }
       await fetchProducts()
       closeModal()
-      // Auto-print barcode labels when product has a barcode and stock > 0
-      if (savedProduct.barcode && payload.stockQuantity > 0) {
+      // Auto-print barcode labels when product has stock > 0
+      if (payload.stockQuantity > 0) {
         await printBarcodesForProduct(savedProduct, payload.stockQuantity)
       }
     } catch (err: unknown) {
@@ -270,7 +270,7 @@ export default function ProductsPage() {
   // Builds the shared A4 print HTML: one label per stock unit, stacked vertically.
   const buildA4PrintHtml = (
     title: string,
-    labels: Array<{ name: string; category: string; sku: string; barcode: string; price: number; unit: string; unitNum: number; totalUnits: number }>
+    labels: Array<{ name: string; category: string; sku: string; barcode: string; unit: string; unitNum: number; totalUnits: number }>
   ): string => {
     const labelsHtml = labels.map(l => {
       const svg = code39Svg(l.barcode)
@@ -284,7 +284,6 @@ export default function ProductsPage() {
           <div class="barcode-wrap">${svg}</div>
           <div class="barcode-num">${escapeHtml(display)}</div>
           <div class="label-footer">
-            <span class="price">${formatCurrency(l.price)}</span>
             <span class="sku">SKU: ${escapeHtml(l.sku)}</span>
             <span class="unit-count">${l.unitNum} / ${l.totalUnits} ${escapeHtml(l.unit)}</span>
           </div>
@@ -357,7 +356,6 @@ export default function ProductsPage() {
       border-top: 1px dashed #ccc;
       padding-top: 5px;
     }
-    .price { font-size: 15px; font-weight: 900; color: #111; }
     .sku { font-size: 10px; color: #888; font-family: monospace; }
     .unit-count { font-size: 10px; font-weight: 700; color: #555; background: #f5f5f5; padding: 2px 6px; border-radius: 4px; }
     @media print {
@@ -377,41 +375,39 @@ export default function ProductsPage() {
 </html>`
   }
 
-  // Print N labels for a single product (one per stock unit)
+  // Print N labels for a single product (one per stock unit, each with its own unique barcode)
   const printBarcodesForProduct = async (product: Product, overrideQty?: number) => {
-    if (!product.barcode) return
     try {
       const { data } = await api.post(`/products/${product.id}/print-barcodes`, {
         branchId: form.branchId || activeBranchId || undefined,
         quantity: overrideQty,
       })
-      const { product: p, labelCount } = data as {
-        product: { name: string; category: string | null; sku: string; barcode: string; price: number; unit: string }
-        labelCount: number
+      const { product: p, unitBarcodes } = data as {
+        product: { name: string; category: string | null; sku: string; unit: string }
+        unitBarcodes: string[]
       }
-      const labels = Array.from({ length: labelCount }, (_, i) => ({
+      const labels = unitBarcodes.map((barcode, i) => ({
         name: p.name,
         category: p.category ?? '',
         sku: p.sku,
-        barcode: p.barcode,
-        price: Number(p.price),
+        barcode,
         unit: p.unit,
         unitNum: i + 1,
-        totalUnits: labelCount,
+        totalUnits: unitBarcodes.length,
       }))
       const win = window.open('', 'barcode-print', 'width=700,height=900')
       if (!win) return
-      win.document.write(buildA4PrintHtml(`${p.name} — ${labelCount} label${labelCount !== 1 ? 's' : ''}`, labels))
+      win.document.write(buildA4PrintHtml(`${p.name} — ${unitBarcodes.length} label${unitBarcodes.length !== 1 ? 's' : ''}`, labels))
       win.document.close()
     } catch (err) {
       console.error('Failed to fetch barcode print data:', err)
-      // Fallback: print 1 label without server data
+      if (!product.barcode) return
+      // Fallback: single label with product barcode
       const labels = [{
         name: product.name,
         category: product.Category?.name ?? '',
         sku: product.sku ?? '',
         barcode: product.barcode,
-        price: Number(product.price),
         unit: product.unit ?? 'pcs',
         unitNum: 1,
         totalUnits: 1,
@@ -423,42 +419,40 @@ export default function ProductsPage() {
     }
   }
 
-  // Bulk print: one label per stock unit for each selected product
+  // Bulk print: one label per stock unit for each selected product, each with its own unique barcode
   const printBulkBarcodeLabels = async (selectedProducts: Product[]) => {
-    const productsToPrint = selectedProducts.filter(p => p.barcode)
-    if (productsToPrint.length === 0) return
+    if (selectedProducts.length === 0) return
 
-    const allLabels: Array<{ name: string; category: string; sku: string; barcode: string; price: number; unit: string; unitNum: number; totalUnits: number }> = []
+    const allLabels: Array<{ name: string; category: string; sku: string; barcode: string; unit: string; unitNum: number; totalUnits: number }> = []
 
-    for (const p of productsToPrint) {
+    for (const p of selectedProducts) {
       try {
         const { data } = await api.post(`/products/${p.id}/print-barcodes`, {
           branchId: activeBranchId || undefined,
         })
-        const { product: pd, labelCount } = data as {
-          product: { name: string; category: string | null; sku: string; barcode: string; price: number; unit: string }
-          labelCount: number
+        const { product: pd, unitBarcodes } = data as {
+          product: { name: string; category: string | null; sku: string; unit: string }
+          unitBarcodes: string[]
         }
-        for (let i = 0; i < labelCount; i++) {
+        unitBarcodes.forEach((barcode, i) => {
           allLabels.push({
             name: pd.name,
             category: pd.category ?? '',
             sku: pd.sku,
-            barcode: pd.barcode,
-            price: Number(pd.price),
+            barcode,
             unit: pd.unit,
             unitNum: i + 1,
-            totalUnits: labelCount,
+            totalUnits: unitBarcodes.length,
           })
-        }
+        })
       } catch {
+        if (!p.barcode) continue
         // Fallback: 1 label per product
         allLabels.push({
           name: p.name,
           category: p.Category?.name ?? '',
           sku: p.sku ?? '',
-          barcode: p.barcode!,
-          price: Number(p.price),
+          barcode: p.barcode,
           unit: p.unit ?? 'pcs',
           unitNum: 1,
           totalUnits: 1,
