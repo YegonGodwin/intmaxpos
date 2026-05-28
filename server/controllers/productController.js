@@ -302,6 +302,42 @@ exports.generateBulkBarcodes = async (req, res) => {
   }
 };
 
+// @desc    Get product info + stock count for barcode label printing
+// POST /products/:id/print-barcodes  body: { quantity?: number, branchId?: string }
+exports.getPrintBarcodeData = async (req, res) => {
+  try {
+    const product = await Product.findByPk(req.params.id, { include: [Category] });
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+
+    const { branchId, quantity } = req.body;
+    const activeBranchId = req.user.role !== 'admin' ? req.user.branchId : (branchId || null);
+
+    let stockCount = product.stockQuantity;
+    if (activeBranchId) {
+      const branchStock = await ProductBranchStock.findOne({ where: { productId: product.id, branchId: activeBranchId } });
+      stockCount = branchStock ? branchStock.stockQuantity : 0;
+    }
+
+    const labelCount = quantity && quantity > 0 ? Math.min(quantity, stockCount || quantity) : (stockCount || 1);
+
+    res.json({
+      product: {
+        id: product.id,
+        name: product.name,
+        sku: product.sku,
+        barcode: product.barcode,
+        price: product.price,
+        unit: product.unit,
+        category: product.Category?.name || null,
+      },
+      labelCount,
+      stockQuantity: stockCount,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // @desc    Add stock units to a product
 exports.addStockUnits = async (req, res) => {
   try {

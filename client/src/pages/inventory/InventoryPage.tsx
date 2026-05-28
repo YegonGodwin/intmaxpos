@@ -165,13 +165,20 @@ export default function ProductsPage() {
       branchId:      form.branchId || undefined,
     }
     try {
+      let savedProduct: Product
       if (modal === 'add') {
-        await api.post('/products', payload)
-      } else if (modal === 'edit' && target) {
-        await api.put(`/products/${target.id}`, payload)
+        const { data } = await api.post('/products', payload)
+        savedProduct = data
+      } else {
+        const { data } = await api.put(`/products/${target!.id}`, payload)
+        savedProduct = data
       }
       await fetchProducts()
       closeModal()
+      // Auto-print barcode labels when product has a barcode and stock > 0
+      if (savedProduct.barcode && payload.stockQuantity > 0) {
+        await printBarcodesForProduct(savedProduct, payload.stockQuantity)
+      }
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       setErrors(e => ({ ...e, name: msg ?? 'Save failed' }))
@@ -259,108 +266,211 @@ export default function ProductsPage() {
     }
   }
 
-  const printBarcodeLabel = (product: Product) => {
-    if (!product.barcode) return
-
-    const printWindow = window.open('', 'barcode-label', 'width=420,height=520')
-    if (!printWindow) return
-    const barcodeSvg = code39Svg(product.barcode)
-    const displayBarcode = formatBarcodeDisplay(product.barcode)
-
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>${escapeHtml(product.name)} barcode</title>
-          <style>
-            * { box-sizing: border-box; }
-            body { font-family: Arial, sans-serif; margin: 0; padding: 24px; }
-            .label { width: 300px; border: 1px solid #111; border-radius: 12px; padding: 16px; text-align: center; }
-            .name { font-weight: 800; font-size: 16px; margin-bottom: 4px; }
-            .bars { display: flex; justify-content: center; margin: 0 auto 10px; }
-            .code { font-family: "Courier New", monospace; font-size: 18px; letter-spacing: 2px; }
-            .price { margin-top: 10px; font-weight: 800; font-size: 16px; }
-            @media print { body { padding: 0; } .label { border-radius: 0; } }
-          </style>
-        </head>
-        <body>
-          <div class="label">
-            <div class="name">${escapeHtml(product.name)}</div>
-            <div class="bars">${barcodeSvg}</div>
-            <div class="code">${escapeHtml(displayBarcode)}</div>
-            <div class="price">${formatCurrency(Number(product.price))}</div>
+  // ─── Barcode Label Printing ──────────────────────────────────────────────────
+  // Builds the shared A4 print HTML: one label per stock unit, stacked vertically.
+  const buildA4PrintHtml = (
+    title: string,
+    labels: Array<{ name: string; category: string; sku: string; barcode: string; price: number; unit: string; unitNum: number; totalUnits: number }>
+  ): string => {
+    const labelsHtml = labels.map(l => {
+      const svg = code39Svg(l.barcode)
+      const display = formatBarcodeDisplay(l.barcode)
+      return `
+        <div class="label">
+          <div class="label-header">
+            <span class="product-name">${escapeHtml(l.name)}</span>
+            ${l.category ? `<span class="category">${escapeHtml(l.category)}</span>` : ''}
           </div>
-          <script>window.print(); window.close();</script>
-        </body>
-      </html>
-    `)
-    printWindow.document.close()
+          <div class="barcode-wrap">${svg}</div>
+          <div class="barcode-num">${escapeHtml(display)}</div>
+          <div class="label-footer">
+            <span class="price">${formatCurrency(l.price)}</span>
+            <span class="sku">SKU: ${escapeHtml(l.sku)}</span>
+            <span class="unit-count">${l.unitNum} / ${l.totalUnits} ${escapeHtml(l.unit)}</span>
+          </div>
+        </div>`
+    }).join('\n')
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm 10mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, Helvetica, sans-serif; background: #fff; }
+    .label {
+      width: 100%;
+      border: 1.5px solid #222;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+      page-break-inside: avoid;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .label-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .product-name {
+      font-size: 14px;
+      font-weight: 800;
+      color: #111;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 70%;
+    }
+    .category {
+      font-size: 10px;
+      font-weight: 600;
+      color: #666;
+      background: #f0f0f0;
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .barcode-wrap {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+    }
+    .barcode-wrap svg { max-width: 100%; height: 60px; }
+    .barcode-num {
+      font-family: "Courier New", Courier, monospace;
+      font-size: 13px;
+      letter-spacing: 2px;
+      color: #111;
+    }
+    .label-footer {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px dashed #ccc;
+      padding-top: 5px;
+    }
+    .price { font-size: 15px; font-weight: 900; color: #111; }
+    .sku { font-size: 10px; color: #888; font-family: monospace; }
+    .unit-count { font-size: 10px; font-weight: 700; color: #555; background: #f5f5f5; padding: 2px 6px; border-radius: 4px; }
+    @media print {
+      body { background: #fff; }
+      .label { border-radius: 0; border-color: #000; margin-bottom: 8px; }
+    }
+  </style>
+</head>
+<body>
+  ${labelsHtml}
+  <script>
+    window.addEventListener('load', function() {
+      setTimeout(function() { window.print(); window.close(); }, 400);
+    });
+  </script>
+</body>
+</html>`
   }
 
-  const printBulkBarcodeLabels = (selectedProducts: Product[]) => {
+  // Print N labels for a single product (one per stock unit)
+  const printBarcodesForProduct = async (product: Product, overrideQty?: number) => {
+    if (!product.barcode) return
+    try {
+      const { data } = await api.post(`/products/${product.id}/print-barcodes`, {
+        branchId: form.branchId || activeBranchId || undefined,
+        quantity: overrideQty,
+      })
+      const { product: p, labelCount } = data as {
+        product: { name: string; category: string | null; sku: string; barcode: string; price: number; unit: string }
+        labelCount: number
+      }
+      const labels = Array.from({ length: labelCount }, (_, i) => ({
+        name: p.name,
+        category: p.category ?? '',
+        sku: p.sku,
+        barcode: p.barcode,
+        price: Number(p.price),
+        unit: p.unit,
+        unitNum: i + 1,
+        totalUnits: labelCount,
+      }))
+      const win = window.open('', 'barcode-print', 'width=700,height=900')
+      if (!win) return
+      win.document.write(buildA4PrintHtml(`${p.name} — ${labelCount} label${labelCount !== 1 ? 's' : ''}`, labels))
+      win.document.close()
+    } catch (err) {
+      console.error('Failed to fetch barcode print data:', err)
+      // Fallback: print 1 label without server data
+      const labels = [{
+        name: product.name,
+        category: product.Category?.name ?? '',
+        sku: product.sku ?? '',
+        barcode: product.barcode,
+        price: Number(product.price),
+        unit: product.unit ?? 'pcs',
+        unitNum: 1,
+        totalUnits: 1,
+      }]
+      const win = window.open('', 'barcode-print', 'width=700,height=900')
+      if (!win) return
+      win.document.write(buildA4PrintHtml(product.name, labels))
+      win.document.close()
+    }
+  }
+
+  // Bulk print: one label per stock unit for each selected product
+  const printBulkBarcodeLabels = async (selectedProducts: Product[]) => {
     const productsToPrint = selectedProducts.filter(p => p.barcode)
     if (productsToPrint.length === 0) return
 
-    const printWindow = window.open('', 'barcode-labels-bulk', 'width=800,height=600')
-    if (!printWindow) return
+    const allLabels: Array<{ name: string; category: string; sku: string; barcode: string; price: number; unit: string; unitNum: number; totalUnits: number }> = []
 
-    const labelsHtml = productsToPrint.map(p => {
-      const barcodeSvg = code39Svg(p.barcode!)
-      const displayBarcode = formatBarcodeDisplay(p.barcode!)
-      return `
-        <div class="label">
-          <div class="name">${escapeHtml(p.name)}</div>
-          <div class="bars">${barcodeSvg}</div>
-          <div class="code">${escapeHtml(displayBarcode)}</div>
-          <div class="price">${formatCurrency(Number(p.price))}</div>
-        </div>
-      `
-    }).join('')
+    for (const p of productsToPrint) {
+      try {
+        const { data } = await api.post(`/products/${p.id}/print-barcodes`, {
+          branchId: activeBranchId || undefined,
+        })
+        const { product: pd, labelCount } = data as {
+          product: { name: string; category: string | null; sku: string; barcode: string; price: number; unit: string }
+          labelCount: number
+        }
+        for (let i = 0; i < labelCount; i++) {
+          allLabels.push({
+            name: pd.name,
+            category: pd.category ?? '',
+            sku: pd.sku,
+            barcode: pd.barcode,
+            price: Number(pd.price),
+            unit: pd.unit,
+            unitNum: i + 1,
+            totalUnits: labelCount,
+          })
+        }
+      } catch {
+        // Fallback: 1 label per product
+        allLabels.push({
+          name: p.name,
+          category: p.Category?.name ?? '',
+          sku: p.sku ?? '',
+          barcode: p.barcode!,
+          price: Number(p.price),
+          unit: p.unit ?? 'pcs',
+          unitNum: 1,
+          totalUnits: 1,
+        })
+      }
+    }
 
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Print Barcode Labels</title>
-          <style>
-            * { box-sizing: border-box; }
-            body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #fff; }
-            .grid {
-              display: grid;
-              grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-              gap: 20px;
-            }
-            .label {
-              border: 1px solid #ddd;
-              border-radius: 8px;
-              padding: 12px;
-              text-align: center;
-              background: #fff;
-              page-break-inside: avoid;
-            }
-            .name { font-weight: 800; font-size: 13px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .bars { display: flex; justify-content: center; margin: 0 auto 6px; }
-            .code { font-family: "Courier New", monospace; font-size: 14px; letter-spacing: 1px; }
-            .price { margin-top: 6px; font-weight: 800; font-size: 13px; }
-            @media print {
-              body { padding: 0; }
-              .grid { gap: 10px; }
-              .label { border: 1px solid #000; border-radius: 0; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="grid">
-            ${labelsHtml}
-          </div>
-          <script>
-            setTimeout(() => {
-              window.print();
-              window.close();
-            }, 500);
-          </script>
-        </body>
-      </html>
-    `)
-    printWindow.document.close()
+    if (allLabels.length === 0) return
+    const win = window.open('', 'barcode-bulk-print', 'width=700,height=900')
+    if (!win) return
+    win.document.write(buildA4PrintHtml(`Bulk Barcode Labels — ${allLabels.length} labels`, allLabels))
+    win.document.close()
   }
 
   const handleBulkGenerate = async (overwrite: boolean) => {
@@ -586,10 +696,10 @@ export default function ProductsPage() {
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
-                            onClick={() => printBarcodeLabel(product)}
+                            onClick={() => printBarcodesForProduct(product)}
                             disabled={!product.barcode}
                             className="p-1.5 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                            aria-label="Print barcode label"
+                            aria-label="Print barcode labels"
                           >
                             <Printer size={15} />
                           </button>

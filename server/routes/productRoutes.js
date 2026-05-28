@@ -3,7 +3,8 @@ const router = express.Router();
 const { 
   getProducts, getProduct, getProductByBarcode,
   createProduct, updateProduct, deleteProduct,
-  getNextBarcode, generateBulkBarcodes, addStockUnits
+  getNextBarcode, generateBulkBarcodes, addStockUnits,
+  getPrintBarcodeData
 } = require('../controllers/productController');
 const { protect, authorize } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
@@ -24,6 +25,8 @@ router.route('/:id')
   .get(protect, getProduct)
   .put(protect, authorize('admin', 'manager'), validate(productSchemas.update), updateProduct)
   .delete(protect, authorize('admin'), deleteProduct);
+
+router.post('/:id/print-barcodes', protect, getPrintBarcodeData);
 
 module.exports = router;
 
