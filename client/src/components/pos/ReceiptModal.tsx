@@ -81,10 +81,10 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
           <div ref={printRef} className="bg-white p-6 shadow-sm border border-gray-100 rounded-xl font-mono text-[10px] text-gray-800 space-y-3">
             {/* Store header */}
             <div className="center text-center space-y-1">
-              <div className="bg-[#222659] p-2 rounded-lg inline-block mb-1">
-                <img src="/esna.png" alt="Logo" className="h-10 w-24 object-contain" />
+              <div className="bg-white inline-block mb-1">
+                <img src="/esna.png" alt="Logo" className="h-12 w-28 object-contain" />
               </div>
-              <p className="bold font-bold text-sm text-[#222659] tracking-tight">INTMAX POS</p>
+              <p className="bold font-bold text-sm text-[#222659] tracking-tight">ESNA LIMITED</p>
               <p className="text-gray-400 text-[9px] uppercase tracking-wider">{BRAND_ADDR}</p>
               <p className="text-gray-400 text-[9px]">Tel: {BRAND_PHONE}</p>
             </div>
@@ -185,7 +185,7 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
             <div className="text-center text-[9px] text-gray-400 space-y-1 pt-1 italic">
               <p>Thank you for shopping with us!</p>
               <p>Goods once sold are not returnable</p>
-              <p className="font-black text-[#222659] not-italic mt-2 tracking-tighter">*** INTMAX POS ***</p>
+              <p className="font-black text-[#222659] not-italic mt-2 tracking-tighter">*** ESNA LIMITED ***</p>
             </div>
           </div>
         </div>
