@@ -127,7 +127,79 @@ exports.getLowStockAlerts = async (req, res) => {
   }
 };
 
-// @desc    Get sales trends (revenue per day)
+// @desc    Get revenue breakdown by payment method
+exports.getPaymentMethodBreakdown = async (req, res) => {
+  try {
+    const { startDate, endDate, branchId } = req.query;
+    const where = { status: { [Op.in]: ['completed', 'partially_paid'] } };
+
+    if (startDate && endDate) {
+      where.createdAt = { [Op.between]: [new Date(startDate), new Date(endDate)] };
+    }
+    if (req.user.role !== 'admin') {
+      if (!req.user.branchId) return res.status(403).json({ message: 'Not assigned to any branch.' });
+      where.branchId = req.user.branchId;
+    } else if (branchId) {
+      where.branchId = branchId;
+    }
+
+    const rows = await Sale.findAll({
+      where,
+      attributes: [
+        'paymentMethod',
+        [sequelize.fn('COUNT', sequelize.col('id')), 'count'],
+        [sequelize.fn('SUM', sequelize.col('totalAmount')), 'revenue'],
+      ],
+      group: ['paymentMethod'],
+      raw: true,
+    });
+
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Get revenue breakdown by product category
+exports.getCategoryRevenue = async (req, res) => {
+  try {
+    const { startDate, endDate, branchId } = req.query;
+    const saleWhere = { status: { [Op.in]: ['completed', 'partially_paid'] } };
+
+    if (startDate && endDate) {
+      saleWhere.createdAt = { [Op.between]: [new Date(startDate), new Date(endDate)] };
+    }
+    if (req.user.role !== 'admin') {
+      if (!req.user.branchId) return res.status(403).json({ message: 'Not assigned to any branch.' });
+      saleWhere.branchId = req.user.branchId;
+    } else if (branchId) {
+      saleWhere.branchId = branchId;
+    }
+
+    const rows = await SaleItem.findAll({
+      attributes: [
+        [sequelize.fn('SUM', sequelize.col('SaleItem.totalPrice')), 'revenue'],
+        [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'unitsSold'],
+      ],
+      include: [
+        { model: Sale, attributes: [], where: saleWhere, required: true },
+        { model: Product, attributes: [], include: [{ model: Category, attributes: ['name'] }] },
+      ],
+      group: ['Product->Category.id', 'Product->Category.name'],
+      raw: true,
+      nest: true,
+    });
+
+    res.json(rows.map(r => ({
+      category: r['Product.Category.name'] || r.Product?.Category?.name || 'Uncategorized',
+      revenue: r.revenue,
+      unitsSold: r.unitsSold,
+    })));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 exports.getSalesTrends = async (req, res) => {
   try {
     const days = parseInt(req.query.days) || 7;
