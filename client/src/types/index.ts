@@ -52,6 +52,9 @@ export interface Sale {
   amountTendered?: number
   change?: number
   notes?: string
+  discountType?: 'percentage' | 'fixed'
+  discountValue?: number
+  discountAmount?: number
   userId: string
   customerId?: string
   createdAt: string

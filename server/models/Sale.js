@@ -37,6 +37,20 @@ const Sale = sequelize.define('Sale', {
   change: {
     type: DataTypes.DECIMAL(10, 2)
   },
+  discountType: {
+    type: DataTypes.ENUM('percentage', 'fixed'),
+    allowNull: true
+  },
+  discountValue: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: true,
+    defaultValue: 0
+  },
+  discountAmount: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: true,
+    defaultValue: 0
+  },
   notes: {
     type: DataTypes.TEXT
   },

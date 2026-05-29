@@ -323,7 +323,7 @@ function OrderDetail({ order, onClose, onRefund, refunding, onPrintReceipt, onVi
 
         <div className="border-2 border-dashed border-gray-200 rounded-2xl overflow-hidden">
           <div className="bg-[var(--sf-blue)] px-5 py-3 text-center">
-            <p className="text-white font-black text-sm tracking-tight">INTMAX POS</p>
+            <p className="text-white font-black text-sm tracking-tight">ESNA LIMITED</p>
             <p className="text-white/50 text-[10px]">Official Receipt</p>
           </div>
           <div className="px-5 py-4 space-y-2.5">

@@ -48,6 +48,12 @@ const saleSchemas = {
     customerId: Joi.string().uuid().optional().allow(null),
     amountTendered: Joi.number().min(0),
     notes: Joi.string().allow(''),
+    discountType: Joi.string().valid('percentage', 'fixed').allow(null),
+    discountValue: Joi.number().min(0).max(100).when('discountType', {
+      is: 'percentage',
+      then: Joi.number().min(0).max(100),
+      otherwise: Joi.number().min(0)
+    }).allow(null),
     items: Joi.array().items(
       Joi.object({
         productId: Joi.string().uuid().required(),

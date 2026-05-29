@@ -6,6 +6,7 @@ import {
 import { cn, formatCurrency } from '@/lib/utils'
 import { normalizeBarcode } from '@/lib/barcode'
 import { useCartStore } from '@/store/cartStore'
+import type { DiscountType } from '@/store/cartStore'
 import { useAuthStore } from '@/store/authStore'
 import type { Product, Customer } from '@/types'
 import PaymentModal from './PaymentModal'
@@ -23,6 +24,7 @@ export default function PosPage() {
   const [orderNo]                         = useState(generateOrderNo)
   const [showPayment, setShowPayment]     = useState(false)
   const [discountInput, setDiscountInput] = useState('')
+  const [discountMode, setDiscountMode]   = useState<DiscountType>('fixed')
   const [showDiscount, setShowDiscount]   = useState(false)
   const [scanning, setScanning]           = useState(false)
   const [scanMessage, setScanMessage]     = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -72,7 +74,7 @@ export default function PosPage() {
     }
   }
 
-  const { items, addItem, removeItem, updateQty, clearCart, setDiscount, discount, subtotal, tax, total } = useCartStore()
+  const { items, addItem, removeItem, updateQty, clearCart, setDiscount, discountType, discountValue, discountAmount, subtotal, tax, total } = useCartStore()
 
   useEffect(() => {
     setLoading(true)
@@ -118,7 +120,7 @@ export default function PosPage() {
 
   const handleApplyDiscount = () => {
     const val = parseFloat(discountInput)
-    if (!isNaN(val) && val >= 0) setDiscount(val)
+    if (!isNaN(val) && val >= 0) setDiscount(discountMode, val)
     setShowDiscount(false)
   }
 
@@ -168,6 +170,7 @@ export default function PosPage() {
     setShowPayment(false)
     clearCart()
     setDiscountInput('')
+    setDiscountMode('fixed')
     setSelectedCustomer(null)
   }
 
@@ -588,25 +591,68 @@ export default function PosPage() {
                   Discount
                   <ChevronDown size={13} className={cn('transition-transform', showDiscount && 'rotate-180')} />
                 </button>
-                <span className="font-medium text-green-600 text-sm">-{formatCurrency(discount)}</span>
+                <span className="font-medium text-green-600 text-sm">
+                  {discountAmount() > 0 ? `-${formatCurrency(discountAmount())}` : formatCurrency(0)}
+                </span>
               </div>
 
               {showDiscount && (
-                <div className="flex gap-2 pt-1">
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Enter amount"
-                    value={discountInput}
-                    onChange={e => setDiscountInput(e.target.value)}
-                    className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:border-[var(--sf-orange)] outline-none"
-                  />
-                  <button
-                    onClick={handleApplyDiscount}
-                    className="px-3 py-2 bg-[var(--sf-orange)] text-white text-xs font-bold rounded-lg hover:bg-[#d95316] transition-colors"
-                  >
-                    Apply
-                  </button>
+                <div className="space-y-2 pt-1">
+                  {/* Type toggle */}
+                  <div className="flex rounded-lg overflow-hidden border border-gray-200 text-xs font-bold">
+                    <button
+                      onClick={() => setDiscountMode('fixed')}
+                      className={cn(
+                        'flex-1 py-1.5 transition-colors',
+                        discountMode === 'fixed'
+                          ? 'bg-[var(--sf-orange)] text-white'
+                          : 'bg-white text-gray-400 hover:bg-gray-50'
+                      )}
+                    >
+                      Ksh Fixed
+                    </button>
+                    <button
+                      onClick={() => setDiscountMode('percentage')}
+                      className={cn(
+                        'flex-1 py-1.5 transition-colors',
+                        discountMode === 'percentage'
+                          ? 'bg-[var(--sf-orange)] text-white'
+                          : 'bg-white text-gray-400 hover:bg-gray-50'
+                      )}
+                    >
+                      % Off
+                    </button>
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs font-bold pointer-events-none">
+                        {discountMode === 'percentage' ? '%' : 'Ksh'}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        max={discountMode === 'percentage' ? 100 : undefined}
+                        placeholder={discountMode === 'percentage' ? '0–100' : '0.00'}
+                        value={discountInput}
+                        onChange={e => setDiscountInput(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:border-[var(--sf-orange)] outline-none"
+                      />
+                    </div>
+                    <button
+                      onClick={handleApplyDiscount}
+                      className="px-3 py-2 bg-[var(--sf-orange)] text-white text-xs font-bold rounded-lg hover:bg-[#d95316] transition-colors"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                  {discountValue > 0 && (
+                    <button
+                      onClick={() => { setDiscount('fixed', 0); setDiscountInput('') }}
+                      className="text-[10px] text-red-400 hover:text-red-600 font-semibold"
+                    >
+                      Remove discount
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -634,7 +680,9 @@ export default function PosPage() {
         <PaymentModal
           total={total()}
           cartItems={items}
-          discount={discount}
+          discountType={discountType}
+          discountValue={discountValue}
+          discountAmount={discountAmount()}
           customerId={selectedCustomer?.id}
           onClose={() => setShowPayment(false)}
           onComplete={handlePaymentComplete}

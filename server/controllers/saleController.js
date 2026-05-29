@@ -6,7 +6,7 @@ const { adjustBranchStock } = require('../services/branchStockService');
 exports.createSale = async (req, res) => {
   const transaction = await sequelize.transaction();
   try {
-    const { items, paymentMethod, customerId, amountTendered, notes, branchId } = req.body;
+    const { items, paymentMethod, customerId, amountTendered, notes, branchId, discountType, discountValue } = req.body;
     let totalAmount = 0;
 
     // Non-admins must use their assigned branch only
@@ -33,6 +33,9 @@ exports.createSale = async (req, res) => {
       customerId: customerId || null,
       amountTendered: amountTendered || null,
       notes,
+      discountType: discountType || null,
+      discountValue: discountValue || 0,
+      discountAmount: 0,
       branchId: activeBranchId
     }, { transaction });
 
@@ -97,10 +100,19 @@ exports.createSale = async (req, res) => {
       await adjustBranchStock(product.id, activeBranchId, -item.quantity, transaction);
     }
 
+    // Compute discount
+    let discountAmount = 0;
+    if (discountType === 'percentage' && discountValue > 0) {
+      discountAmount = parseFloat(((discountValue / 100) * totalAmount).toFixed(2));
+    } else if (discountType === 'fixed' && discountValue > 0) {
+      discountAmount = Math.min(parseFloat(discountValue), totalAmount);
+    }
+    const discountedTotal = Math.max(0, totalAmount - discountAmount);
+
     const tendered = parseFloat(amountTendered) || 0;
-    const change   = Math.max(0, tendered - totalAmount);
-    const paid     = Math.min(tendered, totalAmount);
-    const balance  = Math.max(0, totalAmount - tendered);
+    const change   = Math.max(0, tendered - discountedTotal);
+    const paid     = Math.min(tendered, discountedTotal);
+    const balance  = Math.max(0, discountedTotal - tendered);
 
     let status = 'completed';
     if (balance > 0) {
@@ -109,7 +121,8 @@ exports.createSale = async (req, res) => {
     }
 
     await sale.update({ 
-      totalAmount, 
+      totalAmount: discountedTotal,
+      discountAmount,
       change,
       paidAmount: paid,
       balanceDue: balance,
@@ -122,7 +135,7 @@ exports.createSale = async (req, res) => {
       if (customer) {
         await customer.update({
           totalOrders: customer.totalOrders + 1,
-          totalSpent: parseFloat(customer.totalSpent) + totalAmount
+          totalSpent: parseFloat(customer.totalSpent) + discountedTotal
         }, { transaction });
       }
     }

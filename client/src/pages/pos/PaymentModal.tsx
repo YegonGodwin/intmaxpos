@@ -11,7 +11,9 @@ type PaymentMethod = 'cash' | 'card' | 'm-pesa' | 'credit'
 interface Props {
   total: number
   cartItems: CartItem[]
-  discount: number
+  discountType?: string
+  discountValue?: number
+  discountAmount?: number
   customerId?: string
   onClose: () => void
   onComplete: () => void
@@ -26,7 +28,7 @@ const METHODS: { id: PaymentMethod; label: string; icon: React.ElementType; colo
   { id: 'credit', label: 'On Credit', icon: Users,      color: 'bg-orange-600' },
 ]
 
-export default function PaymentModal({ total, cartItems, discount, customerId, onClose, onComplete }: Props) {
+export default function PaymentModal({ total, cartItems, discountType, discountValue, discountAmount = 0, customerId, onClose, onComplete }: Props) {
   const { activeBranchId } = useAuthStore()
   const [method, setMethod]         = useState<PaymentMethod>('cash')
   const [cashInput, setCashInput]   = useState('')
@@ -61,6 +63,8 @@ export default function PaymentModal({ total, cartItems, discount, customerId, o
         amountTendered: (method === 'cash' || method === 'credit') ? cashReceived : total,
         customerId: customerId || null,
         branchId: activeBranchId || null,
+        discountType: discountType || null,
+        discountValue: discountValue || 0,
         items: cartItems.map(i => ({
           productId: i.product.id,
           quantity:  i.quantity,
@@ -140,8 +144,8 @@ export default function PaymentModal({ total, cartItems, discount, customerId, o
             <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full -mr-16 -mt-16" />
             <p className="text-white/60 text-xs uppercase tracking-widest font-bold mb-1">Total Amount Due</p>
             <p className="text-4xl font-black text-white">{formatCurrency(total)}</p>
-            {discount > 0 && (
-              <p className="text-white/50 text-xs mt-1">Discount applied: -{formatCurrency(discount)}</p>
+            {discountAmount > 0 && (
+              <p className="text-white/50 text-xs mt-1">Discount applied: -{formatCurrency(discountAmount)}</p>
             )}
           </div>
 

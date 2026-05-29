@@ -1,14 +1,18 @@
 import { create } from 'zustand'
 import type { Product, CartItem } from '@/types'
 
+export type DiscountType = 'percentage' | 'fixed'
+
 interface CartStore {
   items: CartItem[]
-  discount: number
+  discountType: DiscountType
+  discountValue: number
   addItem: (product: Product) => void
   removeItem: (productId: string, unitBarcode?: string) => void
   updateQty: (productId: string, qty: number, unitBarcode?: string) => void
-  setDiscount: (discount: number) => void
+  setDiscount: (type: DiscountType, value: number) => void
   clearCart: () => void
+  discountAmount: () => number
   total: () => number
   subtotal: () => number
   tax: () => number
@@ -27,20 +31,15 @@ function lineSubtotal(item: CartItem): number {
 
 export const useCartStore = create<CartStore>((set, get) => ({
   items: [],
-  discount: 0,
+  discountType: 'fixed',
+  discountValue: 0,
 
   addItem: (product) => {
     const items = get().items
     const unitBarcode = product.unitInfo?.barcode
-
-    // If it's a specific unit, we might want it as a separate line if we track exact units,
-    // but for now let's just ensure if the SAME unit is scanned, we don't duplicate it.
-    // Usually a unique unit should only be scanned once.
-    
-    const existing = items.find((i) => 
+    const existing = items.find((i) =>
       i.product.id === product.id && i.unitBarcode === unitBarcode
     )
-
     if (existing) {
       set({
         items: items.map((i) =>
@@ -50,13 +49,13 @@ export const useCartStore = create<CartStore>((set, get) => ({
         ),
       })
     } else {
-      set({ 
-        items: [...items, { 
-          product, 
-          quantity: 1, 
+      set({
+        items: [...items, {
+          product,
+          quantity: 1,
           subtotal: toMoney(product.price),
-          unitBarcode 
-        }] 
+          unitBarcode
+        }]
       })
     }
   },
@@ -78,15 +77,22 @@ export const useCartStore = create<CartStore>((set, get) => ({
     })
   },
 
-  setDiscount: (discount) => set({ discount: toMoney(discount) }),
-  clearCart: () => set({ items: [], discount: 0 }),
+  setDiscount: (type, value) => set({ discountType: type, discountValue: toMoney(value) }),
+  clearCart: () => set({ items: [], discountType: 'fixed', discountValue: 0 }),
 
   subtotal: () => get().items.reduce((sum, i) => sum + lineSubtotal(i), 0),
   tax: () => get().subtotal() * TAX_RATE,
-  total: () => {
+
+  discountAmount: () => {
+    const { discountType, discountValue } = get()
     const sub = get().subtotal()
     const tax = get().tax()
-    const disc = toMoney(get().discount)
-    return Math.max(0, sub + tax - disc)
+    const gross = sub + tax
+    if (discountType === 'percentage') {
+      return Math.min(parseFloat(((discountValue / 100) * gross).toFixed(2)), gross)
+    }
+    return Math.min(toMoney(discountValue), gross)
   },
+
+  total: () => Math.max(0, get().subtotal() + get().tax() - get().discountAmount()),
 }))
