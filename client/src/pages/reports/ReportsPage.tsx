@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import {
   TrendingUp, Download, BarChart3, PieChart, Package, AlertTriangle,
-  DollarSign, ShoppingCart, CreditCard, Calendar, Loader2, FileText,
+  DollarSign, ShoppingCart, CreditCard, Calendar, Loader2,
 } from 'lucide-react'
-import { cn, formatCurrency, formatDate } from '@/lib/utils'
+import { cn, formatCurrency } from '@/lib/utils'
 import api from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
 
