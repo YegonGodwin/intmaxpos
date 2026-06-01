@@ -5,6 +5,7 @@ import {
   AlertTriangle, Sparkles, MapPin
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
+import { useNotificationStore } from '@/store/notificationStore'
 import type { Branch } from '@/types'
 import api from '@/lib/api'
 
@@ -27,19 +28,12 @@ const ROLE_BADGE: Record<string, { label: string; color: string }> = {
   cashier: { label: 'Sales Attendant',color: 'bg-gray-100  text-gray-600'   },
 }
 
-interface Notification {
-  id: string
-  title: string
-  message: string
-  type: 'expiry_warning' | 'expiry_alert'
-  date: string
-  read: boolean
-}
-
 export default function Header() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { user, logout, activeBranchId, activeBranchName, setActiveBranch } = useAuthStore()
+  const { notifications, fetchNotifications, markAsRead, markAllAsRead, unreadCount } = useNotificationStore()
+
   const title = PAGE_TITLES[pathname] ?? 'IntMax POS'
   const badge = user ? ROLE_BADGE[user.role] : null
 
@@ -59,25 +53,17 @@ export default function Header() {
   // Branches list for Admin context switcher
   const [branches, setBranches] = useState<Branch[]>([])
 
-  // Overdue Contracts Notifications State
-  const [notifications, setNotifications] = useState<Notification[]>([
-    {
-      id: 'notif-1',
-      title: 'Contract Expiry Warning',
-      message: 'Contract with Apex Retailers (KES 450,000) expires in 7 days.',
-      type: 'expiry_warning',
-      date: 'Today, 10:30 AM',
-      read: false
-    },
-    {
-      id: 'notif-2',
-      title: 'Contract Expired Today',
-      message: 'Contract with Summit Distributors (KES 1,200,000) has expired today.',
-      type: 'expiry_alert',
-      date: 'Today, 08:15 AM',
-      read: false
+  // Fetch notifications
+  useEffect(() => {
+    if (user) {
+      fetchNotifications(activeBranchId ?? undefined)
+      // Poll every 60 seconds
+      const interval = setInterval(() => {
+        fetchNotifications(activeBranchId ?? undefined)
+      }, 60000)
+      return () => clearInterval(interval)
     }
-  ])
+  }, [user, activeBranchId, fetchNotifications])
 
   // Click outside listener
   useEffect(() => {
@@ -120,19 +106,17 @@ export default function Header() {
   }, [user, activeBranchId, setActiveBranch])
 
   const handleMarkAllRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+    markAllAsRead(activeBranchId ?? undefined)
   }
 
-  const handleToggleRead = (id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: !n.read } : n))
+  const handleToggleRead = (id: string, isRead: boolean) => {
+    if (!isRead) markAsRead(id)
   }
 
   const handleLogout = () => {
     logout()
     navigate('/login', { replace: true })
   }
-
-  const unreadCount = notifications.filter(n => !n.read).length
 
   return (
     <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-6 shrink-0 sticky top-0 z-30">
@@ -215,19 +199,23 @@ export default function Header() {
                   notifications.map(n => (
                     <div
                       key={n.id}
-                      onClick={() => handleToggleRead(n.id)}
-                      className={`p-3 flex items-start gap-2.5 hover:bg-gray-50/80 cursor-pointer transition-colors ${!n.read ? 'bg-orange-50/20' : ''}`}
+                      onClick={() => handleToggleRead(n.id, n.isRead)}
+                      className={`p-3 flex items-start gap-2.5 hover:bg-gray-50/80 cursor-pointer transition-colors ${!n.isRead ? 'bg-orange-50/20' : ''}`}
                     >
-                      <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center ${n.type === 'expiry_alert' ? 'bg-red-50 text-red-500' : 'bg-amber-50 text-amber-500'}`}>
-                        {n.type === 'expiry_alert' ? <AlertTriangle size={15} /> : <Clock size={15} />}
+                      <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center ${
+                        n.type === 'expiry_alert' || n.type === 'po_due' ? 'bg-red-50 text-red-500' :
+                        n.type === 'low_stock' ? 'bg-amber-50 text-amber-500' :
+                        'bg-blue-50 text-blue-500'
+                      }`}>
+                        {n.type === 'expiry_alert' || n.type === 'po_due' || n.type === 'low_stock' ? <AlertTriangle size={15} /> : <Bell size={15} />}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1.5">
-                          <p className={`text-xs truncate ${!n.read ? 'font-bold text-[var(--sf-text)]' : 'font-medium text-gray-600'}`}>{n.title}</p>
-                          {!n.read && <span className="w-1.5 h-1.5 bg-blue-500 rounded-full shrink-0" />}
+                          <p className={`text-xs truncate ${!n.isRead ? 'font-bold text-[var(--sf-text)]' : 'font-medium text-gray-600'}`}>{n.title}</p>
+                          {!n.isRead && <span className="w-1.5 h-1.5 bg-blue-500 rounded-full shrink-0" />}
                         </div>
                         <p className="text-[10px] text-gray-400 mt-0.5 leading-relaxed">{n.message}</p>
-                        <span className="text-[9px] text-gray-300 mt-1 block">{n.date}</span>
+                        <span className="text-[9px] text-gray-300 mt-1 block">{new Date(n.createdAt).toLocaleString()}</span>
                       </div>
                     </div>
                   ))

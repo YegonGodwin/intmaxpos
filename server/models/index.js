@@ -12,6 +12,7 @@ const StockTransfer = require('./StockTransfer');
 const StockTransferItem = require('./StockTransferItem');
 const StockUnit = require('./StockUnit');
 const ProductBranchStock = require('./ProductBranchStock');
+const Notification = require('./Notification');
 
 // Product <-> Category (Many-to-One)
 Category.hasMany(Product, { foreignKey: 'categoryId' });
@@ -77,6 +78,14 @@ StockUnit.belongsTo(Branch, { foreignKey: 'branchId', allowNull: true });
 Branch.hasMany(Sale, { foreignKey: 'branchId', allowNull: true });
 Sale.belongsTo(Branch, { foreignKey: 'branchId', allowNull: true });
 
+// Notification <-> User
+User.hasMany(Notification, { foreignKey: 'userId', onDelete: 'CASCADE' });
+Notification.belongsTo(User, { foreignKey: 'userId' });
+
+// Notification <-> Branch
+Branch.hasMany(Notification, { foreignKey: 'branchId', onDelete: 'CASCADE' });
+Notification.belongsTo(Branch, { foreignKey: 'branchId' });
+
 const sequelize = require('../config/database');
 
 module.exports = {
@@ -94,5 +103,6 @@ module.exports = {
   StockTransferItem,
   StockUnit,
   ProductBranchStock,
+  Notification,
   sequelize
 };

@@ -11,6 +11,7 @@ import { useAuthStore } from '@/store/authStore'
 import type { Product, Customer } from '@/types'
 import PaymentModal from './PaymentModal'
 import api from '@/lib/api'
+import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 
 const generateOrderNo = () => `ORD-${Date.now().toString().slice(-6)}`
 
@@ -136,8 +137,13 @@ export default function PosPage() {
     setScanMessage({ type: 'success', text: `Added ${product.name}` })
   }
 
-  const handleScanSubmit = async () => {
-    const barcode = normalizeBarcode(search)
+  useBarcodeScanner((barcode) => {
+    handleScanSubmit(barcode)
+  })
+
+  const handleScanSubmit = async (scannedBarcode?: string) => {
+    const rawBarcode = typeof scannedBarcode === 'string' ? scannedBarcode : search
+    const barcode = normalizeBarcode(rawBarcode)
     if (!barcode) return
 
     const localMatch = products.find(p => normalizeBarcode(p.barcode ?? '') === barcode)

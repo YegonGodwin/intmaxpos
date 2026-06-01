@@ -17,6 +17,7 @@ const branchRoutes        = require('./routes/branchRoutes');
 const stockTransferRoutes = require('./routes/stockTransferRoutes');
 const reportRoutes        = require('./routes/reportRoutes');
 const receiptRoutes       = require('./routes/receiptRoutes');
+const notificationRoutes  = require('./routes/notificationRoutes');
 
 const app = express();
 
@@ -42,6 +43,7 @@ app.use('/api/branches',       branchRoutes);
 app.use('/api/stock-transfers',stockTransferRoutes);
 app.use('/api/reports',        reportRoutes);
 app.use('/api/receipts',       receiptRoutes);
+app.use('/api/notifications',  notificationRoutes);
 
 // Health check
 app.get('/', (req, res) => {
