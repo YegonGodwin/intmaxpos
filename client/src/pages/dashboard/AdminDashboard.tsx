@@ -12,6 +12,9 @@ import { useAuthStore } from '@/store/authStore'
 interface DashData {
   revenue:          number
   orderCount:       number
+  itemsSold:        number
+  avgOrderValue:    number
+  totalDiscount:    number
   customerCount:    number
   lowStockCount:    number
   pendingTransfers: number
@@ -47,8 +50,11 @@ export default function AdminDashboard() {
     ])
       .then(([sumRes, custRes, lowRes, tfrRes, poRes, salesRes, topRes]) => {
         setData({
-          revenue:          Number(sumRes.data.totalRevenue ?? 0),
+          revenue:          Number(sumRes.data.totalRevenue   ?? 0),
           orderCount:       Number(sumRes.data.totalSalesCount ?? 0),
+          itemsSold:        Number(sumRes.data.itemsSold       ?? 0),
+          avgOrderValue:    Number(sumRes.data.avgOrderValue   ?? 0),
+          totalDiscount:    Number(sumRes.data.totalDiscount   ?? 0),
           customerCount:    custRes.data.total,
           lowStockCount:    lowRes.data.length,
           pendingTransfers: tfrRes.data.length,
@@ -87,10 +93,10 @@ export default function AdminDashboard() {
   const d = data
 
   const kpis = [
-    { label: "Today's Revenue",  value: formatCurrency(d.revenue),      icon: TrendingUp,   bg: 'bg-blue-50',   color: 'text-blue-600'   },
-    { label: 'Orders Today',     value: String(d.orderCount),           icon: ShoppingBag,  bg: 'bg-orange-50', color: 'text-orange-600' },
-    { label: 'Total Customers',  value: d.customerCount.toLocaleString(),icon: Users,        bg: 'bg-green-50',  color: 'text-green-600'  },
-    { label: 'Low Stock Items',  value: String(d.lowStockCount),        icon: AlertTriangle, bg: 'bg-red-50',   color: 'text-red-500'    },
+    { label: "Today's Revenue",  value: formatCurrency(d.revenue),           icon: TrendingUp,   bg: 'bg-blue-50',   color: 'text-blue-600'   },
+    { label: 'Orders Today',     value: String(d.orderCount),                icon: ShoppingBag,  bg: 'bg-orange-50', color: 'text-orange-600' },
+    { label: 'Items Sold',       value: String(d.itemsSold),                 icon: Package,      bg: 'bg-green-50',  color: 'text-green-600'  },
+    { label: 'Low Stock Items',  value: String(d.lowStockCount),             icon: AlertTriangle, bg: 'bg-red-50',   color: 'text-red-500'    },
   ]
 
   return (

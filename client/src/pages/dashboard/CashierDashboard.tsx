@@ -20,9 +20,12 @@ interface MySale {
 }
 
 interface DashData {
-  revenue:    number
-  orderCount: number
-  mySales:    MySale[]
+  revenue:          number
+  orderCount:       number
+  itemsSold:        number
+  avgOrderValue:    number
+  totalDiscount:    number
+  mySales:          MySale[]
   paymentBreakdown: { label: string; amount: number; pct: number }[]
 }
 
@@ -38,21 +41,20 @@ export default function CashierDashboard() {
 
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10)
-    const params: any = {}
+    const params: any = { startDate: today, endDate: today }
     if (activeBranchId) params.branchId = activeBranchId
 
     setLoading(true)
     Promise.all([
-      api.get('/reports/summary', { params: { ...params, startDate: today, endDate: today } }),
-      api.get('/sales',           { params: { ...params, limit: 10 } }),
+      api.get('/reports/summary', { params }),
+      api.get('/sales', { params: { branchId: activeBranchId, userId: user?.id, limit: 10 } }),
     ])
       .then(([sumRes, salesRes]) => {
-        const allSales: MySale[] = salesRes.data.sales
+        const mySales: MySale[] = salesRes.data.sales
 
-        // Payment breakdown
         const totals: Record<string, number> = {}
         let grandTotal = 0
-        allSales.filter(s => s.status === 'completed').forEach(s => {
+        mySales.filter(s => s.status === 'completed').forEach(s => {
           const amt = Number(s.totalAmount)
           totals[s.paymentMethod] = (totals[s.paymentMethod] ?? 0) + amt
           grandTotal += amt
@@ -65,15 +67,18 @@ export default function CashierDashboard() {
         }))
 
         setData({
-          revenue:    Number(sumRes.data.totalRevenue ?? 0),
-          orderCount: Number(sumRes.data.totalSalesCount ?? 0),
-          mySales:    allSales.slice(0, 5),
+          revenue:       Number(sumRes.data.totalRevenue   ?? 0),
+          orderCount:    Number(sumRes.data.totalSalesCount ?? 0),
+          itemsSold:     Number(sumRes.data.itemsSold       ?? 0),
+          avgOrderValue: Number(sumRes.data.avgOrderValue   ?? 0),
+          totalDiscount: Number(sumRes.data.totalDiscount   ?? 0),
+          mySales:       mySales.slice(0, 5),
           paymentBreakdown,
         })
       })
       .catch(console.error)
       .finally(() => setLoading(false))
-  }, [activeBranchId])
+  }, [activeBranchId, user?.id])
 
   if (loading) {
     return (
@@ -99,7 +104,6 @@ export default function CashierDashboard() {
 
   const d       = data
   const shiftPct = Math.min(100, Math.round((d.revenue / SHIFT_TARGET) * 100))
-  const avgTx    = d.orderCount > 0 ? d.revenue / d.orderCount : 0
 
   return (
     <div className="space-y-6">
@@ -121,11 +125,12 @@ export default function CashierDashboard() {
       </div>
 
       {/* Shift KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Shift Sales',     value: formatCurrency(d.revenue),  icon: TrendingUp,  bg: 'bg-blue-50',   color: 'text-blue-600'   },
-          { label: 'Transactions',    value: String(d.orderCount),       icon: ShoppingBag, bg: 'bg-orange-50', color: 'text-orange-600' },
-          { label: 'Avg Transaction', value: formatCurrency(avgTx),      icon: CheckCircle2,bg: 'bg-green-50',  color: 'text-green-600'  },
+          { label: 'Shift Revenue',   value: formatCurrency(d.revenue),       icon: TrendingUp,  bg: 'bg-blue-50',   color: 'text-blue-600'   },
+          { label: 'Transactions',    value: String(d.orderCount),            icon: ShoppingBag, bg: 'bg-orange-50', color: 'text-orange-600' },
+          { label: 'Items Sold',      value: String(d.itemsSold),             icon: CheckCircle2,bg: 'bg-green-50',  color: 'text-green-600'  },
+          { label: 'Avg Order Value', value: formatCurrency(d.avgOrderValue), icon: RotateCcw,   bg: 'bg-purple-50', color: 'text-purple-600' },
         ].map(k => (
           <div key={k.label} className="bg-white rounded-xl px-5 py-4 border border-gray-100 flex items-center gap-4">
             <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center shrink-0', k.bg)}>
@@ -159,6 +164,7 @@ export default function CashierDashboard() {
         </div>
         <p className="text-white/40 text-xs mt-2">
           {formatCurrency(Math.max(0, SHIFT_TARGET - d.revenue))} more to reach your target
+          {d.totalDiscount > 0 && <span className="ml-2">· {formatCurrency(d.totalDiscount)} discounted</span>}
         </p>
       </div>
 

@@ -6,14 +6,13 @@ exports.getSalesSummary = async (req, res) => {
   try {
     const { startDate, endDate, branchId } = req.query;
     
-    const where = {};
+    const where = { status: 'completed' };
     if (startDate && endDate) {
       where.createdAt = {
-        [Op.between]: [new Date(startDate), new Date(endDate)]
+        [Op.between]: [new Date(startDate), new Date(new Date(endDate).setHours(23, 59, 59, 999))]
       };
     }
 
-    // Enforce branch filtering
     if (req.user.role !== 'admin') {
       if (!req.user.branchId) {
         return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
@@ -23,16 +22,30 @@ exports.getSalesSummary = async (req, res) => {
       where.branchId = branchId;
     }
 
-    const summary = await Sale.findAll({
-      where,
-      attributes: [
-        [sequelize.fn('SUM', sequelize.col('totalAmount')), 'totalRevenue'],
-        [sequelize.fn('COUNT', sequelize.col('id')), 'totalSalesCount']
-      ],
-      raw: true
-    });
+    const [summary, itemsResult] = await Promise.all([
+      Sale.findAll({
+        where,
+        attributes: [
+          [sequelize.fn('SUM', sequelize.col('totalAmount')), 'totalRevenue'],
+          [sequelize.fn('COUNT', sequelize.col('Sale.id')), 'totalSalesCount'],
+          [sequelize.fn('SUM', sequelize.col('discountAmount')), 'totalDiscount'],
+        ],
+        raw: true,
+      }),
+      SaleItem.findAll({
+        attributes: [[sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'itemsSold']],
+        include: [{ model: Sale, attributes: [], where, required: true }],
+        raw: true,
+      }),
+    ]);
 
-    res.json(summary[0] || { totalRevenue: 0, totalSalesCount: 0 });
+    const totalRevenue    = Number(summary[0]?.totalRevenue   ?? 0);
+    const totalSalesCount = Number(summary[0]?.totalSalesCount ?? 0);
+    const totalDiscount   = Number(summary[0]?.totalDiscount  ?? 0);
+    const itemsSold       = Number(itemsResult[0]?.itemsSold  ?? 0);
+    const avgOrderValue   = totalSalesCount > 0 ? totalRevenue / totalSalesCount : 0;
+
+    res.json({ totalRevenue, totalSalesCount, totalDiscount, itemsSold, avgOrderValue });
   } catch (error) {
     console.error('getSalesSummary Error:', error);
     res.status(500).json({ message: error.message });

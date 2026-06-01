@@ -39,6 +39,8 @@ interface DashData {
   revenue:          number
   orderCount:       number
   itemsSold:        number
+  avgOrderValue:    number
+  totalDiscount:    number
   lowStockCount:    number
   recentSales:      RecentSale[]
   pendingTransfers: PendingTransfer[]
@@ -68,13 +70,13 @@ export default function ManagerDashboard() {
     ])
       .then(([sumRes, lowRes, tfrRes, salesRes]) => {
         const sales: RecentSale[] = salesRes.data.sales
-        const itemsSold = sales.reduce((s: number, sale: RecentSale) =>
-          s + (sale.SaleItems?.reduce((a: number, i: { quantity: number }) => a + i.quantity, 0) ?? 0), 0)
 
         setData({
-          revenue:          Number(sumRes.data.totalRevenue ?? 0),
+          revenue:          Number(sumRes.data.totalRevenue   ?? 0),
           orderCount:       Number(sumRes.data.totalSalesCount ?? 0),
-          itemsSold,
+          itemsSold:        Number(sumRes.data.itemsSold       ?? 0),
+          avgOrderValue:    Number(sumRes.data.avgOrderValue   ?? 0),
+          totalDiscount:    Number(sumRes.data.totalDiscount   ?? 0),
           lowStockCount:    lowRes.data.length,
           recentSales:      sales,
           pendingTransfers: (tfrRes.data as PendingTransfer[]).slice(0, 3),
@@ -111,10 +113,10 @@ export default function ManagerDashboard() {
   const salesPct = Math.min(100, Math.round((d.revenue / SALES_TARGET) * 100))
 
   const kpis = [
-    { label: "Today's Sales",  value: formatCurrency(d.revenue),  icon: TrendingUp,   bg: 'bg-blue-50',   color: 'text-blue-600'   },
-    { label: 'Transactions',   value: String(d.orderCount),       icon: ShoppingBag,  bg: 'bg-orange-50', color: 'text-orange-600' },
-    { label: 'Items Sold',     value: String(d.itemsSold),        icon: Package,      bg: 'bg-purple-50', color: 'text-purple-600' },
-    { label: 'Low Stock',      value: String(d.lowStockCount),    icon: AlertTriangle, bg: 'bg-red-50',   color: 'text-red-500'    },
+    { label: "Today's Sales",  value: formatCurrency(d.revenue),           icon: TrendingUp,   bg: 'bg-blue-50',   color: 'text-blue-600'   },
+    { label: 'Transactions',   value: String(d.orderCount),                icon: ShoppingBag,  bg: 'bg-orange-50', color: 'text-orange-600' },
+    { label: 'Items Sold',     value: String(d.itemsSold),                 icon: Package,      bg: 'bg-purple-50', color: 'text-purple-600' },
+    { label: 'Low Stock',      value: String(d.lowStockCount),             icon: AlertTriangle, bg: 'bg-red-50',   color: 'text-red-500'    },
   ]
 
   return (
@@ -173,6 +175,7 @@ export default function ManagerDashboard() {
         </div>
         <p className="text-white/40 text-xs mt-2">
           {formatCurrency(Math.max(0, SALES_TARGET - d.revenue))} remaining to hit today's target
+          {d.totalDiscount > 0 && <span className="ml-2">· {formatCurrency(d.totalDiscount)} discounted</span>}
         </p>
       </div>
 

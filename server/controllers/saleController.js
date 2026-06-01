@@ -161,12 +161,12 @@ exports.createSale = async (req, res) => {
 // @desc    Get all sales (with pagination)
 exports.getSales = async (req, res) => {
   try {
-    const { page = 1, limit = 50, status, startDate, endDate, branchId } = req.query;
+    const { page = 1, limit = 50, status, startDate, endDate, branchId, userId } = req.query;
     const where = {};
 
     if (status) where.status = status;
+    if (userId) where.userId = userId;
     
-    // Enforce branch filtering — non-admins are locked to their assigned branch
     if (req.user.role !== 'admin') {
       if (!req.user.branchId) {
         return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
