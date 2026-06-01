@@ -105,7 +105,7 @@ export default function CashierDashboard() {
     <div className="space-y-6">
 
       {/* Greeting */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-[var(--sf-text)]">{greeting}, {firstName} 👋</h1>
           <p className="text-sm text-gray-400 mt-0.5">
@@ -121,7 +121,7 @@ export default function CashierDashboard() {
       </div>
 
       {/* Shift KPIs */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           { label: 'Shift Sales',     value: formatCurrency(d.revenue),  icon: TrendingUp,  bg: 'bg-blue-50',   color: 'text-blue-600'   },
           { label: 'Transactions',    value: String(d.orderCount),       icon: ShoppingBag, bg: 'bg-orange-50', color: 'text-orange-600' },

@@ -6,7 +6,6 @@ import {
 import { useAuthStore, canAccess } from '@/store/authStore'
 import { cn } from '@/lib/utils'
 
-// ─── Nav groups ───────────────────────────────────────────────────────────────
 const NAV_GROUPS = [
   {
     label: 'Overview',
@@ -24,9 +23,9 @@ const NAV_GROUPS = [
   {
     label: 'Inventory',
     items: [
-      { to: '/inventory',      icon: Package,         label: 'Inventory'      },
-      { to: '/branches', icon: Building2, label: 'Branches' },
-      { to: '/stock-transfer', icon: ArrowLeftRight,  label: 'Stock Transfer' },
+      { to: '/inventory',      icon: Package,        label: 'Inventory'      },
+      { to: '/branches',       icon: Building2,      label: 'Branches'       },
+      { to: '/stock-transfer', icon: ArrowLeftRight, label: 'Stock Transfer' },
     ],
   },
   {
@@ -51,7 +50,12 @@ const ROLE_LABEL: Record<string, string> = {
   cashier: 'Sales Attendant',
 }
 
-export default function Sidebar() {
+interface SidebarProps {
+  open: boolean
+  onClose: () => void
+}
+
+export default function Sidebar({ open, onClose }: SidebarProps) {
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
 
@@ -61,15 +65,21 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="w-20 lg:w-56 bg-[var(--sf-blue)] h-screen flex flex-col shrink-0 overflow-hidden">
-
+    <aside
+      className={cn(
+        // Base: fixed drawer on mobile, static on lg+
+        'fixed lg:static inset-y-0 left-0 z-40',
+        'w-56 bg-[var(--sf-blue)] h-screen flex flex-col shrink-0 overflow-hidden',
+        'transition-transform duration-200 ease-in-out',
+        // Mobile: slide in/out; lg: always visible
+        open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+        // On lg, collapse to icon-only width
+        'lg:w-20 xl:w-56'
+      )}
+    >
       {/* Logo */}
       <div className="h-20 flex items-center justify-center px-4 border-b border-white/5">
-        <img
-          src="/poslogo.png"
-          alt="IntMax POS"
-          className="h-12 w-auto object-contain"
-        />
+        <img src="/poslogo.png" alt="IntMax POS" className="h-12 w-auto object-contain" />
       </div>
 
       {/* Nav groups */}
@@ -82,8 +92,7 @@ export default function Sidebar() {
 
           return (
             <div key={group.label}>
-              {/* Group label — only visible on expanded sidebar */}
-              <p className="hidden lg:block text-[9px] font-black text-white/25 uppercase tracking-widest px-3 mb-1">
+              <p className="hidden xl:block text-[9px] font-black text-white/25 uppercase tracking-widest px-3 mb-1">
                 {group.label}
               </p>
               <div className="flex flex-col gap-0.5">
@@ -91,6 +100,7 @@ export default function Sidebar() {
                   <NavLink
                     key={to}
                     to={to}
+                    onClick={onClose}
                     className={({ isActive }) =>
                       cn(
                         'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium',
@@ -101,7 +111,8 @@ export default function Sidebar() {
                     }
                   >
                     <Icon size={18} className="shrink-0" />
-                    <span className="hidden lg:block">{label}</span>
+                    {/* Always show label on mobile drawer; icon-only on lg, full on xl */}
+                    <span className="block lg:hidden xl:block">{label}</span>
                   </NavLink>
                 ))}
               </div>
@@ -117,7 +128,7 @@ export default function Sidebar() {
             <div className="w-8 h-8 rounded-lg bg-[var(--sf-orange)] flex items-center justify-center text-white font-bold text-sm shrink-0">
               {user.name[0].toUpperCase()}
             </div>
-            <div className="hidden lg:block min-w-0">
+            <div className="block lg:hidden xl:block min-w-0">
               <p className="text-white text-xs font-semibold truncate">{user.name}</p>
               <p className="text-white/40 text-[10px] font-medium">{ROLE_LABEL[user.role]}</p>
             </div>
@@ -127,7 +138,7 @@ export default function Sidebar() {
             className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition-colors text-sm"
           >
             <LogOut size={18} className="shrink-0" />
-            <span className="hidden lg:block">Sign Out</span>
+            <span className="block lg:hidden xl:block">Sign Out</span>
           </button>
         </div>
       )}

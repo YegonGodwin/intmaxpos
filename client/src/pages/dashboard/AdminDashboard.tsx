@@ -97,7 +97,7 @@ export default function AdminDashboard() {
     <div className="space-y-6">
 
       {/* Greeting */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-[var(--sf-text)]">{greeting}, Admin 👋</h1>
           <p className="text-sm text-gray-400 mt-0.5">Here's what's happening across all branches today.</p>

@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
-  Bell, ChevronDown, LogOut, Settings, Monitor, Clock,
-  AlertTriangle, Sparkles, MapPin
+  Bell, ChevronDown, LogOut, Settings, Monitor,
+  AlertTriangle, Sparkles, MapPin, Menu,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useNotificationStore } from '@/store/notificationStore'
@@ -28,7 +28,7 @@ const ROLE_BADGE: Record<string, { label: string; color: string }> = {
   cashier: { label: 'Sales Attendant',color: 'bg-gray-100  text-gray-600'   },
 }
 
-export default function Header() {
+export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { user, logout, activeBranchId, activeBranchName, setActiveBranch } = useAuthStore()
@@ -119,12 +119,22 @@ export default function Header() {
   }
 
   return (
-    <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-6 shrink-0 sticky top-0 z-30">
-      <h1 className="text-[var(--sf-text)] font-semibold text-base">{title}</h1>
+    <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-3 sm:px-6 shrink-0 sticky top-0 z-30 gap-2">
+      <div className="flex items-center gap-2 min-w-0">
+        {/* Hamburger — mobile only */}
+        <button
+          onClick={onMenuClick}
+          className="lg:hidden p-2 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors shrink-0"
+          aria-label="Open menu"
+        >
+          <Menu size={20} />
+        </button>
+        <h1 className="text-[var(--sf-text)] font-semibold text-base truncate">{title}</h1>
+      </div>
 
       {/* Branch Operating Context Selector */}
       {user && (
-        <div className="flex items-center gap-2">
+        <div className="hidden sm:flex items-center gap-2 shrink-0">
           {user.role === 'admin' ? (
             <div className="relative">
               <select

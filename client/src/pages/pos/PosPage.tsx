@@ -43,6 +43,7 @@ export default function PosPage() {
   const [newCustEmail, setNewCustEmail] = useState('')
   const [addingCustomer, setAddingCustomer] = useState(false)
   const [addCustError, setAddCustError] = useState('')
+  const [mobileTab, setMobileTab] = useState<'products' | 'cart'>('products')
 
   const handleQuickAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -182,9 +183,44 @@ export default function PosPage() {
 
   return (
     <>
-      <div className="flex h-[calc(100vh-64px)] overflow-hidden">
+      {/* Mobile tab bar */}
+      <div className="sm:hidden flex border-b border-gray-200 bg-white shrink-0">
+        <button
+          onClick={() => setMobileTab('products')}
+          className={cn(
+            'flex-1 py-3 text-xs font-bold transition-colors',
+            mobileTab === 'products'
+              ? 'text-[var(--sf-orange)] border-b-2 border-[var(--sf-orange)]'
+              : 'text-gray-400'
+          )}
+        >
+          Products
+        </button>
+        <button
+          onClick={() => setMobileTab('cart')}
+          className={cn(
+            'flex-1 py-3 text-xs font-bold transition-colors relative',
+            mobileTab === 'cart'
+              ? 'text-[var(--sf-orange)] border-b-2 border-[var(--sf-orange)]'
+              : 'text-gray-400'
+          )}
+        >
+          Cart
+          {itemCount > 0 && (
+            <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-[var(--sf-orange)] text-white text-[9px] font-bold">
+              {itemCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      <div className="flex h-[calc(100vh-64px)] sm:h-[calc(100vh-64px)] overflow-hidden">
         {/* ── Left: Product Panel ─────────────────────────────────────────── */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[var(--sf-bg)]">
+        <div className={cn(
+          'flex-1 flex flex-col min-w-0 overflow-hidden bg-[var(--sf-bg)]',
+          // On mobile, hide when cart tab is active
+          mobileTab === 'cart' ? 'hidden sm:flex' : 'flex'
+        )}>
 
           {/* Toolbar */}
           <div className="px-6 pt-5 pb-4 flex flex-col gap-3">
@@ -309,7 +345,11 @@ export default function PosPage() {
             )}
           </div>
         </div>
-        <aside className="w-[360px] xl:w-[400px] shrink-0 bg-white flex flex-col border-l border-gray-100">
+        <aside className={cn(
+          'sm:w-[360px] xl:w-[400px] sm:shrink-0 bg-white flex flex-col border-l border-gray-100',
+          // On mobile: full width when cart tab active, hidden otherwise
+          mobileTab === 'cart' ? 'flex w-full' : 'hidden sm:flex'
+        )}>
 
           <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
