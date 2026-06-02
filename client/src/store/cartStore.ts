@@ -7,6 +7,9 @@ interface CartStore {
   items: CartItem[]
   discountType: DiscountType
   discountValue: number
+  vatEnabled: boolean
+  vatRate: number
+  setVat: (enabled: boolean, rate?: number) => void
   addItem: (product: Product) => void
   removeItem: (productId: string, unitBarcode?: string) => void
   updateQty: (productId: string, qty: number, unitBarcode?: string) => void
@@ -18,7 +21,7 @@ interface CartStore {
   tax: () => number
 }
 
-const TAX_RATE = 0.16
+const DEFAULT_VAT_RATE = 0.16
 
 function toMoney(value: unknown): number {
   const amount = typeof value === 'number' ? value : Number(value)
@@ -33,6 +36,13 @@ export const useCartStore = create<CartStore>((set, get) => ({
   items: [],
   discountType: 'fixed',
   discountValue: 0,
+  vatEnabled: false,
+  vatRate: DEFAULT_VAT_RATE,
+
+  setVat: (enabled, rate) => set({
+    vatEnabled: enabled,
+    vatRate: rate !== undefined ? rate : get().vatRate,
+  }),
 
   addItem: (product) => {
     const items = get().items
@@ -78,10 +88,10 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   setDiscount: (type, value) => set({ discountType: type, discountValue: toMoney(value) }),
-  clearCart: () => set({ items: [], discountType: 'fixed', discountValue: 0 }),
+  clearCart: () => set({ items: [], discountType: 'fixed', discountValue: 0, vatEnabled: false, vatRate: DEFAULT_VAT_RATE }),
 
   subtotal: () => get().items.reduce((sum, i) => sum + lineSubtotal(i), 0),
-  tax: () => get().subtotal() * TAX_RATE,
+  tax: () => get().vatEnabled ? get().subtotal() * get().vatRate : 0,
 
   discountAmount: () => {
     const { discountType, discountValue } = get()

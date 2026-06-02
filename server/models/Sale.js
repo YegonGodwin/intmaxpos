@@ -51,6 +51,16 @@ const Sale = sequelize.define('Sale', {
     allowNull: true,
     defaultValue: 0
   },
+  taxRate: {
+    type: DataTypes.DECIMAL(5, 4),
+    allowNull: true,
+    defaultValue: 0
+  },
+  taxAmount: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: true,
+    defaultValue: 0
+  },
   notes: {
     type: DataTypes.TEXT
   },

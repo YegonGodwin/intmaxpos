@@ -17,7 +17,8 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
   const printRef = useRef<HTMLDivElement>(null)
 
   const subtotal = (sale.SaleItems ?? []).reduce((s, i) => s + Number(i.totalPrice), 0)
-  const vat = subtotal * 0.16
+  const vat = Number(sale.taxAmount) || 0
+  const vatRate = Number(sale.taxRate) || 0
 
   const handlePrint = () => {
     const content = printRef.current
@@ -146,10 +147,12 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
                 <span>Subtotal</span>
                 <span className="text-[var(--sf-text)]">{formatCurrency(subtotal)}</span>
               </div>
-              <div className="flex justify-between text-gray-400 font-bold">
-                <span>VAT (16%)</span>
-                <span className="text-[var(--sf-text)]">{formatCurrency(vat)}</span>
-              </div>
+              {vat > 0 && (
+                <div className="flex justify-between text-gray-400 font-bold">
+                  <span>VAT ({(vatRate * 100).toFixed(0)}%)</span>
+                  <span className="text-[var(--sf-text)]">{formatCurrency(vat)}</span>
+                </div>
+              )}
               
               <div className="flex justify-between font-black text-xs text-white bg-[#222659] px-2 py-1.5 rounded-lg mt-2">
                 <span>TOTAL</span>

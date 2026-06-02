@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import {
   Search, Plus, Minus, Trash2, ShoppingBag,
-  Tag, Hash, ChevronDown, X, Loader2, Barcode, User as UserIcon,
+  Tag, Hash, ChevronDown, X, Loader2, Barcode, User as UserIcon, Percent,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { normalizeBarcode } from '@/lib/barcode'
@@ -76,7 +76,7 @@ export default function PosPage() {
     }
   }
 
-  const { items, addItem, removeItem, updateQty, clearCart, setDiscount, discountType, discountValue, discountAmount, subtotal, tax, total } = useCartStore()
+  const { items, addItem, removeItem, updateQty, clearCart, setDiscount, setVat, discountType, discountValue, discountAmount, subtotal, tax, total, vatEnabled, vatRate } = useCartStore()
 
   useEffect(() => {
     setLoading(true)
@@ -623,9 +623,37 @@ export default function PosPage() {
                 <span>Subtotal</span>
                 <span className="font-medium text-[var(--sf-text)]">{formatCurrency(subtotal())}</span>
               </div>
-              <div className="flex justify-between text-gray-500">
-                <span>VAT (16%)</span>
-                <span className="font-medium text-[var(--sf-text)]">{formatCurrency(tax())}</span>
+
+              {/* VAT toggle row */}
+              <div className="flex justify-between items-center">
+                <button
+                  onClick={() => setVat(!vatEnabled)}
+                  className="flex items-center gap-2 group"
+                  title={vatEnabled ? 'Click to disable VAT' : 'Click to enable VAT'}
+                >
+                  <div className={cn(
+                    'relative w-9 h-5 rounded-full transition-colors',
+                    vatEnabled ? 'bg-[var(--sf-orange)]' : 'bg-gray-200'
+                  )}>
+                    <span className={cn(
+                      'absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform',
+                      vatEnabled && 'translate-x-4'
+                    )} />
+                  </div>
+                  <span className={cn(
+                    'text-xs font-semibold flex items-center gap-1',
+                    vatEnabled ? 'text-[var(--sf-orange)]' : 'text-gray-400'
+                  )}>
+                    <Percent size={12} />
+                    VAT ({(vatRate * 100).toFixed(0)}%)
+                  </span>
+                </button>
+                <span className={cn(
+                  'font-medium text-sm',
+                  vatEnabled ? 'text-[var(--sf-text)]' : 'text-gray-300 line-through'
+                )}>
+                  {formatCurrency(vatEnabled ? tax() : subtotal() * vatRate)}
+                </span>
               </div>
 
               <div className="flex justify-between items-center">
@@ -708,7 +736,7 @@ export default function PosPage() {
                 <p className="text-[10px] uppercase tracking-widest text-gray-400 font-semibold mb-0.5">Total</p>
                 <p className="text-3xl font-black text-[var(--sf-text)]">{formatCurrency(total())}</p>
               </div>
-              <p className="text-xs text-gray-400 pb-1">incl. VAT</p>
+              <p className="text-xs text-gray-400 pb-1">{vatEnabled ? 'incl. VAT' : 'excl. VAT'}</p>
             </div>
 
             <button
@@ -729,6 +757,8 @@ export default function PosPage() {
           discountType={discountType}
           discountValue={discountValue}
           discountAmount={discountAmount()}
+          vatEnabled={vatEnabled}
+          vatAmount={tax()}
           customerId={selectedCustomer?.id}
           onClose={() => setShowPayment(false)}
           onComplete={handlePaymentComplete}

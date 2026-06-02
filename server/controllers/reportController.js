@@ -83,7 +83,7 @@ exports.getTopProducts = async (req, res) => {
           required: true 
         }
       ],
-      group: ['SaleItem.productId', 'Product.id'],
+      group: ['SaleItem.productId', 'Product.id', 'Product.name', 'Product.sku'],
       order: [[sequelize.literal('"totalSold"'), 'DESC']],
       limit,
       subQuery: false

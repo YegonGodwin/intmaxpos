@@ -55,6 +55,8 @@ export interface Sale {
   discountType?: 'percentage' | 'fixed'
   discountValue?: number
   discountAmount?: number
+  taxRate?: number
+  taxAmount?: number
   userId: string
   customerId?: string
   createdAt: string

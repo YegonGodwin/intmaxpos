@@ -6,7 +6,7 @@ const { adjustBranchStock } = require('../services/branchStockService');
 exports.createSale = async (req, res) => {
   const transaction = await sequelize.transaction();
   try {
-    const { items, paymentMethod, customerId, amountTendered, notes, branchId, discountType, discountValue } = req.body;
+    const { items, paymentMethod, customerId, amountTendered, notes, branchId, discountType, discountValue, taxRate, taxAmount } = req.body;
     let totalAmount = 0;
 
     // Non-admins must use their assigned branch only
@@ -36,6 +36,8 @@ exports.createSale = async (req, res) => {
       discountType: discountType || null,
       discountValue: discountValue || 0,
       discountAmount: 0,
+      taxRate: taxRate || 0,
+      taxAmount: taxAmount || 0,
       branchId: activeBranchId
     }, { transaction });
 
@@ -102,12 +104,15 @@ exports.createSale = async (req, res) => {
 
     // Compute discount
     let discountAmount = 0;
+    const appliedTax = parseFloat(taxAmount) || 0;
+    const subtotalWithTax = totalAmount + appliedTax;
+
     if (discountType === 'percentage' && discountValue > 0) {
-      discountAmount = parseFloat(((discountValue / 100) * totalAmount).toFixed(2));
+      discountAmount = parseFloat(((discountValue / 100) * subtotalWithTax).toFixed(2));
     } else if (discountType === 'fixed' && discountValue > 0) {
-      discountAmount = Math.min(parseFloat(discountValue), totalAmount);
+      discountAmount = Math.min(parseFloat(discountValue), subtotalWithTax);
     }
-    const discountedTotal = Math.max(0, totalAmount - discountAmount);
+    const discountedTotal = Math.max(0, subtotalWithTax - discountAmount);
 
     const tendered = parseFloat(amountTendered) || 0;
     const change   = Math.max(0, tendered - discountedTotal);
