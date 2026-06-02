@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import {
-  TrendingUp, Download, BarChart3, PieChart, Package, AlertTriangle,
-  DollarSign, ShoppingCart, CreditCard, Calendar, Loader2,
+  TrendingUp, BarChart3, PieChart, Package, AlertTriangle,
+  DollarSign, ShoppingCart, CreditCard, Calendar, Loader2, FileText,
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import api from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
+import { generateReportPDF } from '@/lib/reportPdf'
 
 type Period = 'today' | 'week' | 'month' | 'custom'
 type Tab = 'overview' | 'products' | 'payments' | 'categories'
@@ -52,29 +53,16 @@ function getDateRange(period: Period, customStart?: string, customEnd?: string) 
   return { startDate: start.toISOString().slice(0, 10), endDate: end, days: 30 }
 }
 
-function exportToCSV(data: any[], filename: string) {
-  if (!data.length) return
-  const headers = Object.keys(data[0])
-  const csv = [
-    headers.join(','),
-    ...data.map(row => headers.map(h => JSON.stringify(row[h] ?? '')).join(','))
-  ].join('\n')
-  const blob = new Blob([csv], { type: 'text/csv' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-}
+
 
 
 export default function ReportsPage() {
-  const { activeBranchId } = useAuthStore()
+  const { activeBranchId, activeBranchName } = useAuthStore()
   const [tab, setTab] = useState<Tab>('overview')
   const [period, setPeriod] = useState<Period>('week')
   const [customStart, setCustomStart] = useState('')
   const [customEnd, setCustomEnd] = useState('')
+  const [pdfLoading, setPdfLoading] = useState(false)
   const [loading, setLoading] = useState(true)
 
   const [summary, setSummary] = useState<SummaryData | null>(null)
@@ -116,16 +104,53 @@ export default function ReportsPage() {
   const totalPaymentRevenue = paymentMethods.reduce((s, p) => s + Number(p.revenue), 0)
 
 
-  const handleExport = () => {
-    const { startDate, endDate } = getDateRange(period, customStart, customEnd)
-    const exportData = [
-      { metric: 'Period', value: `${startDate} to ${endDate}` },
-      { metric: 'Total Revenue', value: formatCurrency(revenue) },
-      { metric: 'Total Orders', value: orderCount },
-      { metric: 'Avg Order Value', value: formatCurrency(avgOrder) },
-      { metric: 'Low Stock Items', value: lowStock.length },
-    ]
-    exportToCSV(exportData, `report-${startDate}-${endDate}.csv`)
+  const handleExportPDF = async () => {
+    setPdfLoading(true)
+    try {
+      const { startDate, endDate } = getDateRange(period, customStart, customEnd)
+      const periodLabel = period === 'custom'
+        ? `${customStart} → ${customEnd}`
+        : `${PERIOD_LABELS[period]} (${startDate} → ${endDate})`
+
+      await generateReportPDF({
+        period: periodLabel,
+        branchName: activeBranchName ?? '',
+        summary: {
+          totalRevenue:    Number(summary?.totalRevenue   ?? 0),
+          totalSalesCount: Number(summary?.totalSalesCount ?? 0),
+          totalDiscount:   Number((summary as any)?.totalDiscount ?? 0),
+          itemsSold:       Number((summary as any)?.itemsSold     ?? 0),
+          avgOrderValue:   avgOrder,
+        },
+        trends: trends.map(t => ({ label: t.date.slice(5, 10), value: Number(t.dailyRevenue) })),
+        topProducts: topProducts.map(p => ({
+          name:      p.Product?.name ?? p.productId,
+          sku:       p.Product?.sku  ?? '',
+          unitsSold: Number(p.totalSold),
+          revenue:   Number(p.totalRevenue),
+        })),
+        paymentMethods: paymentMethods.map(p => ({
+          method:  p.paymentMethod,
+          count:   Number(p.count),
+          revenue: Number(p.revenue),
+        })),
+        categories: categories.map(c => ({
+          category:  c.category,
+          revenue:   Number(c.revenue),
+          unitsSold: Number(c.unitsSold),
+        })),
+        lowStock: lowStock.map(p => ({
+          name:     p.name,
+          sku:      p.sku,
+          stock:    p.stockQuantity,
+          minStock: p.minStockLevel,
+        })),
+      })
+    } catch (err) {
+      console.error('PDF generation failed', err)
+    } finally {
+      setPdfLoading(false)
+    }
   }
 
   return (
@@ -137,10 +162,15 @@ export default function ReportsPage() {
           <p className="text-xs text-gray-400 mt-0.5">Comprehensive business insights</p>
         </div>
         <button
-          onClick={handleExport}
-          className="flex items-center gap-2 px-4 py-2 bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white rounded-xl text-xs font-semibold transition-colors"
+          onClick={handleExportPDF}
+          disabled={loading || pdfLoading}
+          className="flex items-center gap-2 px-4 py-2 bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Download size={14} /> Export CSV
+          {pdfLoading ? (
+            <><Loader2 size={14} className="animate-spin" /> Generating…</>
+          ) : (
+            <><FileText size={14} /> Download PDF</>
+          )}
         </button>
       </div>
 
