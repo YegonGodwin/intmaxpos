@@ -176,154 +176,138 @@ function buildInvoice(doc, sale) {
   const R = 545;
   const W = R - L;   // 495
 
-  // ── Header band ──
-  const BAND_H = 84;
-  doc.rect(0, 0, doc.page.width, BAND_H + 20).fill('#1a1a2e');
-
+  // ── Header ──
+  let y = 40;
+  
+  // Left side: Logo & Brand
   if (LOGO_BUFFER) {
     try {
-      // White pill behind logo
-      doc.roundedRect(L, 14, 64, 64, 8).fill('#ffffff');
-      doc.image(LOGO_BUFFER, L + 4, 18, { 
-        fit: [56, 56],
-        align: 'center',
-        valign: 'center'
-      });
+      doc.image(LOGO_BUFFER, L, y, { fit: [60, 60] });
+      y += 65;
     } catch (err) {
       console.error('Logo render error:', err);
-      doc.fillColor('#ffffff').fontSize(20).font('Helvetica-Bold')
-         .text(BRAND_NAME, L, 30, { width: 200, lineBreak: false });
+      doc.fillColor('#1a1a2e').fontSize(20).font('Helvetica-Bold')
+         .text(BRAND_NAME, L, y);
+      y += 25;
     }
   } else {
-    doc.fillColor('#ffffff').fontSize(20).font('Helvetica-Bold')
-       .text(BRAND_NAME, L, 30, { width: 200, lineBreak: false });
+    doc.fillColor('#1a1a2e').fontSize(20).font('Helvetica-Bold')
+       .text(BRAND_NAME, L, y);
+    y += 25;
   }
 
-  // Brand text right of logo
-  doc.fillColor('#ffffff').fontSize(13).font('Helvetica-Bold')
-     .text(BRAND_NAME, L + 74, 22, { lineBreak: false });
-  doc.fillColor('rgba(255,255,255,0.6)').fontSize(7.5).font('Helvetica')
-     .text(BRAND_ADDR, L + 74, 38, { lineBreak: false })
-     .text(`${BRAND_PHONE}  |  ${BRAND_EMAIL}`, L + 74, 50, { lineBreak: false });
+  const brandY = 40;
+  doc.fillColor('#1a1a2e').fontSize(14).font('Helvetica-Bold')
+     .text(BRAND_NAME, L + 75, brandY);
+  doc.fillColor('#555555').fontSize(8).font('Helvetica')
+     .text(BRAND_ADDR, L + 75, brandY + 18)
+     .text(`${BRAND_PHONE}  |  ${BRAND_EMAIL}`, L + 75, brandY + 30);
 
-  // INVOICE label — right side of band
-  doc.fillColor('#ffffff').fontSize(28).font('Helvetica-Bold')
-     .text('INVOICE', R - 160, 20, { width: 160, align: 'right', lineBreak: false });
-  doc.fillColor('rgba(255,255,255,0.55)').fontSize(8.5).font('Helvetica')
-     .text(`#INV-${sale.id.slice(-8).toUpperCase()}`, R - 160, 58, { width: 160, align: 'right', lineBreak: false });
-  doc.fillColor('rgba(255,255,255,0.45)').fontSize(7.5)
-     .text(new Date(sale.createdAt).toLocaleDateString('en-KE'), R - 160, 72, { width: 160, align: 'right', lineBreak: false });
+  // Right side: Invoice Title
+  doc.fillColor('#1a1a2e').fontSize(24).font('Helvetica-Bold')
+     .text('INVOICE', R - 150, 40, { width: 150, align: 'right' });
+  doc.fillColor('#888888').fontSize(9).font('Helvetica')
+     .text(`#INV-${sale.id.slice(-8).toUpperCase()}`, R - 150, 68, { width: 150, align: 'right' });
+  doc.text(new Date(sale.createdAt).toLocaleDateString('en-KE'), R - 150, 80, { width: 150, align: 'right' });
 
-  doc.fillColor('#000000');
-  let y = BAND_H + 30;
+  y = Math.max(y, 110);
+  doc.moveTo(L, y).lineTo(R, y).strokeColor('#eeeeee').lineWidth(1).stroke();
+  y += 20;
 
   // ── Bill-to / details cards ──
-  const cardH = 88;
-  const halfW = (W - 12) / 2;   // 241.5
-
-  doc.roundedRect(L, y, halfW, cardH, 5).fill('#f7f7fa');
-  doc.roundedRect(L + halfW + 12, y, halfW, cardH, 5).fill('#f7f7fa');
-
-  // Left card — Bill To
-  doc.fillColor('#9999aa').fontSize(7).font('Helvetica-Bold')
-     .text('BILL TO', L + 12, y + 10, { lineBreak: false });
-  doc.fillColor('#1a1a2e').fontSize(10).font('Helvetica-Bold')
-     .text(sale.Customer?.name ?? 'Walk-in Customer', L + 12, y + 22, { width: halfW - 20, lineBreak: false });
-  let cardY = y + 36;
+  const colW = (W - 20) / 2;
+  
+  // Bill To
+  const billToY = y;
+  doc.fillColor('#1a1a2e').fontSize(8).font('Helvetica-Bold')
+     .text('BILL TO', L, y);
+  doc.fontSize(11).text(sale.Customer?.name ?? 'Walk-in Customer', L, y + 14);
+  doc.fillColor('#555555').fontSize(9).font('Helvetica');
+  let addrY = y + 28;
   if (sale.Customer?.email) {
-    doc.fillColor('#555').fontSize(8).font('Helvetica')
-       .text(sale.Customer.email, L + 12, cardY, { width: halfW - 20, lineBreak: false });
-    cardY += 13;
+    doc.text(sale.Customer.email, L, addrY);
+    addrY += 14;
   }
   if (sale.Customer?.phone) {
-    doc.fillColor('#555').fontSize(8).font('Helvetica')
-       .text(sale.Customer.phone, L + 12, cardY, { width: halfW - 20, lineBreak: false });
+    doc.text(sale.Customer.phone, L, addrY);
   }
 
-  // Right card — Invoice Details
-  const rx = L + halfW + 24;
-  const rvw = halfW - 36;   // value column width
-  doc.fillColor('#9999aa').fontSize(7).font('Helvetica-Bold')
-     .text('INVOICE DETAILS', rx, y + 10, { lineBreak: false });
-  [
-    ['Date:',    new Date(sale.createdAt).toLocaleDateString('en-KE')],
-    ['Cashier:', sale.User?.username ?? '—'],
-    ['Payment:', sale.paymentMethod.toUpperCase()],
-    ['Status:',  sale.status.toUpperCase()],
-  ].forEach(([lbl, val], i) => {
-    const ry = y + 24 + i * 15;
-    doc.fillColor('#888').fontSize(7.5).font('Helvetica')
-       .text(lbl, rx, ry, { width: 52, lineBreak: false });
-    doc.fillColor('#1a1a2e').font('Helvetica-Bold')
-       .text(val, rx + 54, ry, { width: rvw, lineBreak: false });
-  });
-
-  y += cardH + 18;
-
-  // ── Table ──
-  // Columns (all x relative to page, verified: last col ends at L+495=545=R)
-  // #(20) | Description(200) | Qty(45) | Unit Price(110) | Amount(110)  → total=485, gap=10 padding
-  const TC = {
-    num:   { x: L + 8,   w: 20  },
-    desc:  { x: L + 32,  w: 200 },
-    qty:   { x: L + 240, w: 45  },
-    price: { x: L + 290, w: 110 },
-    amt:   { x: L + 405, w: 88  },
+  // Invoice Details
+  const detailsX = L + colW + 20;
+  doc.fillColor('#1a1a2e').fontSize(8).font('Helvetica-Bold')
+     .text('INVOICE DETAILS', detailsX, y);
+  
+  const detailRow = (lbl, val, rowY) => {
+    doc.fillColor('#888888').fontSize(8).font('Helvetica').text(lbl, detailsX, rowY);
+    doc.fillColor('#1a1a2e').font('Helvetica-Bold').text(val, detailsX + 70, rowY, { width: colW - 70, align: 'right' });
   };
 
-  doc.rect(L, y, W, 26).fill('#1a1a2e');
-  doc.fillColor('#ffffff').fontSize(7.5).font('Helvetica-Bold');
-  doc.text('#',           TC.num.x,   y + 9, { width: TC.num.w,   lineBreak: false });
-  doc.text('DESCRIPTION', TC.desc.x,  y + 9, { width: TC.desc.w,  lineBreak: false });
-  doc.text('QTY',         TC.qty.x,   y + 9, { width: TC.qty.w,   align: 'right', lineBreak: false });
-  doc.text('UNIT PRICE',  TC.price.x, y + 9, { width: TC.price.w, align: 'right', lineBreak: false });
-  doc.text('AMOUNT',      TC.amt.x,   y + 9, { width: TC.amt.w,   align: 'right', lineBreak: false });
-  y += 26;
+  detailRow('Date:',    new Date(sale.createdAt).toLocaleDateString('en-KE'), y + 14);
+  detailRow('Payment:', sale.paymentMethod.toUpperCase(), y + 28);
+  detailRow('Status:',  sale.status.toUpperCase().replace('_', ' '), y + 42);
+  detailRow('Cashier:', sale.User?.username ?? '—', y + 56);
 
+  y += 85;
+
+  // ── Table ──
+  const TC = {
+    num:   { x: L,       w: 25  },
+    desc:  { x: L + 30,  w: 210 },
+    qty:   { x: L + 245, w: 40  },
+    price: { x: L + 290, w: 100 },
+    amt:   { x: L + 395, w: 100 },
+  };
+
+  // Header
+  doc.moveTo(L, y).lineTo(R, y).strokeColor('#1a1a2e').lineWidth(1.5).stroke();
+  y += 6;
+  doc.fillColor('#1a1a2e').fontSize(8).font('Helvetica-Bold');
+  doc.text('#',           TC.num.x,   y);
+  doc.text('DESCRIPTION', TC.desc.x,  y);
+  doc.text('QTY',         TC.qty.x,   y, { width: TC.qty.w, align: 'right' });
+  doc.text('UNIT PRICE',  TC.price.x, y, { width: TC.price.w, align: 'right' });
+  doc.text('AMOUNT',      TC.amt.x,   y, { width: TC.amt.w, align: 'right' });
+  y += 14;
+  doc.moveTo(L, y).lineTo(R, y).strokeColor('#dddddd').lineWidth(0.5).stroke();
+  y += 10;
+
+  // Rows
   let subtotal = 0;
   sale.SaleItems.forEach((item, i) => {
-    if (y > doc.page.height - 140) {
-      doc.addPage(); y = 40;
+    if (y > doc.page.height - 100) {
+      doc.addPage(); y = 50;
     }
-    const rowH = 26;
-    doc.rect(L, y, W, rowH).fill(i % 2 === 0 ? '#ffffff' : '#f9f9fc');
     const name = item.Product?.name ?? `Product #${item.productId.slice(-6)}`;
-
-    doc.fillColor('#aaa').fontSize(7.5).font('Helvetica')
-       .text(String(i + 1), TC.num.x, y + 9, { width: TC.num.w, lineBreak: false });
-    doc.fillColor('#1a1a2e').fontSize(8).font('Helvetica-Bold')
-       .text(name, TC.desc.x, y + 5, { width: TC.desc.w, lineBreak: false });
+    
+    doc.fillColor('#888888').fontSize(8).font('Helvetica').text(String(i + 1), TC.num.x, y);
+    doc.fillColor('#1a1a2e').font('Helvetica-Bold').text(name, TC.desc.x, y);
     if (item.Product?.sku) {
-      doc.fillColor('#bbb').fontSize(6.5).font('Helvetica')
-         .text(`SKU: ${item.Product.sku}`, TC.desc.x, y + 16, { width: TC.desc.w, lineBreak: false });
+      doc.fillColor('#aaaaaa').fontSize(7).font('Helvetica').text(`SKU: ${item.Product.sku}`, TC.desc.x, y + 10);
     }
-    doc.fillColor('#444').fontSize(8).font('Helvetica');
-    doc.text(String(item.quantity),   TC.qty.x,   y + 9, { width: TC.qty.w,   align: 'right', lineBreak: false });
-    doc.text(fmtKsh(item.unitPrice),  TC.price.x, y + 9, { width: TC.price.w, align: 'right', lineBreak: false });
-    doc.fillColor('#1a1a2e').font('Helvetica-Bold');
-    doc.text(fmtKsh(item.totalPrice), TC.amt.x,   y + 9, { width: TC.amt.w,   align: 'right', lineBreak: false });
+    
+    doc.fillColor('#1a1a2e').fontSize(8).font('Helvetica');
+    doc.text(String(item.quantity), TC.qty.x, y, { width: TC.qty.w, align: 'right' });
+    doc.text(fmtKsh(item.unitPrice), TC.price.x, y, { width: TC.price.w, align: 'right' });
+    doc.font('Helvetica-Bold').text(fmtKsh(item.totalPrice), TC.amt.x, y, { width: TC.amt.w, align: 'right' });
 
     subtotal += parseFloat(item.totalPrice);
-    y += rowH;
+    y += 28;
   });
 
-  doc.moveTo(L, y).lineTo(R, y).strokeColor('#dddddd').lineWidth(1).stroke();
-  y += 18;
+  doc.moveTo(L, y).lineTo(R, y).strokeColor('#eeeeee').lineWidth(1).stroke();
+  y += 15;
 
-  // ── Totals block ──
+  // ── Totals ──
   const vat   = subtotal * VAT_RATE;
   const total = parseFloat(sale.totalAmount);
-  // Totals sit in right 220px, label 100px + value 110px = 210px + 10px padding
-  const TX = R - 220;
-  const TLW = 100;
+  const TX = R - 200;
+  const TLW = 90;
   const TVW = 110;
 
   const tRow = (label, value, bold = false) => {
-    doc.fillColor('#666').fontSize(8.5).font(bold ? 'Helvetica-Bold' : 'Helvetica')
-       .text(label, TX, y, { width: TLW, lineBreak: false });
-    doc.fillColor('#1a1a2e').font('Helvetica-Bold')
-       .text(value, TX + TLW, y, { width: TVW, align: 'right', lineBreak: false });
-    y += 16;
+    doc.fillColor('#666666').fontSize(9).font(bold ? 'Helvetica-Bold' : 'Helvetica').text(label, TX, y);
+    doc.fillColor('#1a1a2e').font('Helvetica-Bold').text(value, TX + TLW, y, { width: TVW, align: 'right' });
+    y += 18;
   };
 
   tRow('Subtotal', fmtKsh(subtotal));
@@ -338,21 +322,24 @@ function buildInvoice(doc, sale) {
     }
   }
 
-  y += 6;
-  doc.rect(TX - 10, y, TLW + TVW + 10, 30).fill('#1a1a2e');
-  doc.fillColor('#ffffff').fontSize(10).font('Helvetica-Bold');
+  y += 4;
+  doc.moveTo(TX, y).lineTo(R, y).strokeColor('#1a1a2e').lineWidth(1).stroke();
+  y += 8;
+
   const totalLabel = (sale.status === 'unpaid' || sale.status === 'partially_paid') ? 'BALANCE DUE' : 'TOTAL PAID';
   const totalValue = (sale.status === 'unpaid' || sale.status === 'partially_paid') ? fmtKsh(sale.balanceDue) : fmtKsh(total);
-  doc.text(totalLabel, TX,        y + 10, { width: TLW, lineBreak: false });
-  doc.text(totalValue, TX + TLW,  y + 10, { width: TVW, align: 'right', lineBreak: false });
-  y += 46;
+  
+  doc.fillColor('#1a1a2e').fontSize(11).font('Helvetica-Bold').text(totalLabel, TX, y);
+  doc.text(totalValue, TX + TLW, y, { width: TVW, align: 'right' });
+  y += 40;
 
   // ── Footer ──
-  const footerY = Math.max(y + 20, doc.page.height - 55);
-  doc.moveTo(L, footerY).lineTo(R, footerY).strokeColor('#e0e0e0').lineWidth(0.5).stroke();
-  doc.fillColor('#aaaaaa').fontSize(7.5).font('Helvetica')
-     .text('This is a computer-generated invoice and does not require a signature.', L, footerY + 10, { width: W, align: 'center', lineBreak: false });
-  doc.text(`Thank you for your business — ${BRAND_NAME}`, L, footerY + 22, { width: W, align: 'center', lineBreak: false });
+  const footerY = Math.max(y, doc.page.height - 70);
+  doc.moveTo(L, footerY).lineTo(R, footerY).strokeColor('#eeeeee').lineWidth(0.5).stroke();
+  doc.fillColor('#aaaaaa').fontSize(8).font('Helvetica')
+     .text('Thank you for your business. This is a computer-generated invoice.', L, footerY + 15, { width: W, align: 'center' });
+  doc.fillColor('#1a1a2e').font('Helvetica-Bold')
+     .text(`*** ${BRAND_NAME} ***`, L, footerY + 28, { width: W, align: 'center' });
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -382,7 +369,9 @@ exports.generateReceipt = async (req, res) => {
       ? `invoice-INV-${sale.id.slice(-8).toUpperCase()}.pdf`
       : `receipt-${sale.id.slice(-8).toUpperCase()}.pdf`;
 
-    const docOptions = { margin: 50, size: 'A4' };
+    // Use margin: 0 to prevent PDFKit from auto-paging when we use absolute positioning near edges.
+    // We handle all margins and paging manually in buildInvoice/buildReceipt.
+    const docOptions = { margin: 0, size: 'A4' };
 
     const doc = new PDFDocument(docOptions);
     res.setHeader('Content-Type', 'application/pdf');
