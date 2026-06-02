@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { 
   getProducts, getProduct, getProductByBarcode,
-  createProduct, updateProduct, deleteProduct,
+  createProduct, updateProduct, deleteProduct, deleteProductsBulk,
   getNextBarcode, generateBulkBarcodes, addStockUnits,
   getPrintBarcodeData
 } = require('../controllers/productController');
@@ -13,6 +13,8 @@ const { productSchemas } = require('../utils/validators');
 router.route('/')
   .get(protect, getProducts)
   .post(protect, authorize('admin', 'manager'), validate(productSchemas.create), createProduct);
+
+router.post('/bulk-delete', protect, authorize('admin'), deleteProductsBulk);
 
 // Specific barcode utility routes must be defined before dynamic/param routes
 router.get('/barcode/next', protect, getNextBarcode);

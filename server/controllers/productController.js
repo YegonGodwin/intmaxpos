@@ -275,6 +275,25 @@ exports.deleteProduct = async (req, res) => {
   }
 };
 
+// @desc    Bulk delete products (soft delete)
+exports.deleteProductsBulk = async (req, res) => {
+  try {
+    const { productIds } = req.body;
+    if (!productIds || !Array.isArray(productIds) || productIds.length === 0) {
+      return res.status(400).json({ message: 'Product IDs are required' });
+    }
+
+    await Product.update(
+      { isActive: false },
+      { where: { id: { [Op.in]: productIds } } }
+    );
+
+    res.json({ message: `Successfully removed ${productIds.length} products` });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // @desc    Get next sequential barcode for category
 exports.getNextBarcode = async (req, res) => {
   try {
