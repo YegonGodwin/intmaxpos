@@ -82,10 +82,10 @@ export default function ReceiptModal({ sale, change, onClose }: Props) {
           <div ref={printRef} className="bg-white p-6 shadow-sm border border-gray-100 rounded-xl font-mono text-[10px] text-gray-800 space-y-3">
             {/* Store header */}
             <div className="center text-center space-y-1">
-              <div className="bg-white inline-block mb-1">
-                <img src="/esna.png" alt="Logo" className="h-12 w-28 object-contain" />
+              <div className="flex justify-center mb-1">
+                <img src="/esna.png" alt="Logo" className="max-h-12 w-auto object-contain" />
               </div>
-              <p className="bold font-bold text-sm text-[#222659] tracking-tight">ESNA LIMITED</p>
+              <p className="bold font-bold text-sm text-[#222659] tracking-tight uppercase">ESNA LIMITED</p>
               <p className="text-gray-400 text-[9px] uppercase tracking-wider">{BRAND_ADDR}</p>
               <p className="text-gray-400 text-[9px]">Tel: {BRAND_PHONE}</p>
             </div>

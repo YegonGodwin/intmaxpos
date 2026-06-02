@@ -45,13 +45,17 @@ function buildReceipt(doc, sale) {
   const ROW = 17;
   let   y   = 40;
 
-  // ── Logo (no background — white page, logo renders naturally) ──
+  // ── Logo (maintained aspect ratio) ──
   if (LOGO_BUFFER) {
     try {
-      const logoW = 120;
-      const logoH = 48;
-      doc.image(LOGO_BUFFER, L + (W - logoW) / 2, y, { width: logoW, height: logoH });
-      y += logoH + 14;
+      const maxW = 140;
+      const maxH = 60;
+      doc.image(LOGO_BUFFER, L + (W - maxW) / 2, y, { 
+        fit: [maxW, maxH],
+        align: 'center',
+        valign: 'center'
+      });
+      y += maxH + 10;
     } catch (err) {
       console.error('Logo render error:', err);
       doc.fillColor('#1a1a2e').fontSize(18).font('Helvetica-Bold')
@@ -180,7 +184,11 @@ function buildInvoice(doc, sale) {
     try {
       // White pill behind logo
       doc.roundedRect(L, 14, 64, 64, 8).fill('#ffffff');
-      doc.image(LOGO_BUFFER, L + 4, 18, { width: 56, height: 56 });
+      doc.image(LOGO_BUFFER, L + 4, 18, { 
+        fit: [56, 56],
+        align: 'center',
+        valign: 'center'
+      });
     } catch (err) {
       console.error('Logo render error:', err);
       doc.fillColor('#ffffff').fontSize(20).font('Helvetica-Bold')
