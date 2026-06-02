@@ -178,9 +178,9 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
             aria-label="Notifications"
           >
             <Bell size={18} />
-            {unreadCount > 0 && (
+            {unreadCount() > 0 && (
               <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-red-500 text-[10px] text-white font-bold rounded-full flex items-center justify-center animate-pulse">
-                {unreadCount}
+                {unreadCount()}
               </span>
             )}
           </button>
@@ -189,7 +189,7 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
             <div className="absolute right-0 mt-2.5 w-80 bg-white/95 backdrop-blur-md border border-gray-100 rounded-xl shadow-xl z-50 overflow-hidden py-1 flex flex-col transition-all animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="px-4 py-2 border-b border-gray-50 flex items-center justify-between">
                 <span className="text-xs font-bold text-[var(--sf-text)]">Notifications</span>
-                {unreadCount > 0 && (
+                {unreadCount() > 0 && (
                   <button
                     onClick={handleMarkAllRead}
                     className="text-[10px] font-semibold text-[var(--sf-orange)] hover:underline"

@@ -58,6 +58,10 @@ export default function ProductsPage() {
   const [bulkModal, setBulkModal]     = useState(false)
   const [bulkOverwrite, setBulkOverwrite] = useState(false)
   const [bulkLoading, setBulkLoading] = useState(false)
+  const [categoryModal, setCategoryModal] = useState(false)
+  const [newCatName, setNewCatName] = useState('')
+  const [addingCat, setAddingCat] = useState(false)
+  const [bulkDeleteModal, setBulkDeleteModal] = useState(false)
 
   // Fetch active branches on mount
   useEffect(() => {
@@ -481,6 +485,37 @@ export default function ProductsPage() {
     }
   }
 
+  const handleBulkDelete = async () => {
+    setSaving(true)
+    try {
+      await api.post('/products/bulk-delete', {
+        productIds: Array.from(selectedIds)
+      })
+      await fetchProducts()
+      setSelectedIds(new Set())
+      setBulkDeleteModal(false)
+    } catch (err) {
+      console.error('Failed bulk deletion:', err)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleAddCategory = async () => {
+    if (!newCatName.trim()) return
+    setAddingCat(true)
+    try {
+      await api.post('/categories', { name: newCatName.trim() })
+      const { data } = await api.get('/categories')
+      setCategories(data)
+      setNewCatName('')
+    } catch (err) {
+      console.error('Failed to add category:', err)
+    } finally {
+      setAddingCat(false)
+    }
+  }
+
   return (
     <div className="space-y-5">
 
@@ -490,6 +525,14 @@ export default function ProductsPage() {
           <p className="text-xs text-gray-400 mt-0.5">Manage inventory and stock levels</p>
         </div>
         <div className="flex items-center gap-2">
+          {(user?.role === 'admin' || user?.role === 'manager') && (
+            <button
+              onClick={() => setCategoryModal(true)}
+              className="flex items-center gap-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-all text-sm"
+            >
+              <Layers size={16} className="text-gray-400" /> Categories
+            </button>
+          )}
           <button
             onClick={() => {
               setBulkOverwrite(false)
@@ -882,6 +925,27 @@ export default function ProductsPage() {
         </ModalOverlay>
       )}
 
+      {/* Bulk Delete Confirmation */}
+      {bulkDeleteModal && (
+        <ModalOverlay onClose={() => setBulkDeleteModal(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-5">
+            <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center mx-auto">
+              <Trash2 size={22} className="text-red-500" />
+            </div>
+            <div className="text-center">
+              <h2 className="font-bold text-[var(--sf-text)] mb-1">Delete {selectedIds.size} Products?</h2>
+              <p className="text-sm text-gray-500">Selected products will be permanently removed from inventory. This action cannot be undone.</p>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setBulkDeleteModal(false)} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Cancel</button>
+              <button onClick={handleBulkDelete} disabled={saving} className="flex-1 py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-60">
+                {saving ? <Loader2 size={15} className="animate-spin" /> : 'Confirm Bulk Delete'}
+              </button>
+            </div>
+          </div>
+        </ModalOverlay>
+      )}
+
       {/* Bulk action floating bar */}
       {selectedIds.size > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md border border-gray-200 px-6 py-3.5 rounded-2xl shadow-2xl z-40 flex items-center gap-6 animate-in slide-in-from-bottom-4 duration-300">
@@ -908,6 +972,14 @@ export default function ProductsPage() {
             >
               <Printer size={13} /> Print Labels
             </button>
+            {isAdmin && (
+              <button
+                onClick={() => setBulkDeleteModal(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-xl text-[11px] transition-colors"
+              >
+                <Trash2 size={13} /> Delete Selected
+              </button>
+            )}
             <button
               onClick={() => setSelectedIds(new Set())}
               className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl text-[11px] transition-colors"
@@ -986,6 +1058,61 @@ export default function ProductsPage() {
                 {bulkLoading ? <Loader2 size={15} className="animate-spin" /> : <Check size={16} />}
                 {selectedIds.size > 0 ? "Generate Selected" : "Generate All"}
               </button>
+            </div>
+          </div>
+        </ModalOverlay>
+      )}
+
+      {/* Category Management Modal */}
+      {categoryModal && (
+        <ModalOverlay onClose={() => setCategoryModal(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 shrink-0">
+              <h2 className="font-bold text-[var(--sf-text)]">Manage Categories</h2>
+              <button onClick={() => setCategoryModal(false)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 transition-colors"><X size={18} /></button>
+            </div>
+            <div className="p-6 space-y-4 overflow-y-auto">
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Add New Category</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="e.g. Beverages"
+                    value={newCatName}
+                    onChange={e => setNewCatName(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
+                    className="flex-1 px-3 py-2 text-sm rounded-lg border border-gray-200 outline-none focus:border-[var(--sf-orange)] transition"
+                  />
+                  <button
+                    onClick={handleAddCategory}
+                    disabled={addingCat || !newCatName.trim()}
+                    className="px-4 py-2 rounded-lg bg-[var(--sf-blue)] hover:bg-[#1a4a82] text-white text-xs font-bold transition disabled:opacity-50"
+                  >
+                    {addingCat ? <Loader2 size={14} className="animate-spin" /> : 'Add'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Existing Categories</label>
+                <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden">
+                  {categories.length === 0 ? (
+                    <p className="p-4 text-center text-xs text-gray-400 italic">No categories yet</p>
+                  ) : (
+                    categories.map(c => (
+                      <div key={c.id} className="px-4 py-2.5 bg-white text-sm text-gray-700 flex justify-between items-center group hover:bg-gray-50 transition-colors">
+                        <span className="font-medium">{c.name}</span>
+                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {/* We can add delete/edit here later if needed */}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="px-6 pb-6 shrink-0">
+              <button onClick={() => setCategoryModal(false)} className="w-full py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors">Close</button>
             </div>
           </div>
         </ModalOverlay>
