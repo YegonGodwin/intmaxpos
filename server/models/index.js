@@ -58,9 +58,12 @@ PurchaseOrder.belongsTo(User, { foreignKey: 'userId' });
 StockTransfer.hasMany(StockTransferItem, { foreignKey: 'stockTransferId', onDelete: 'CASCADE' });
 StockTransferItem.belongsTo(StockTransfer, { foreignKey: 'stockTransferId' });
 
-// User <-> StockTransfer (requested by)
+// User <-> StockTransfer
 User.hasMany(StockTransfer, { foreignKey: 'requestedBy', as: 'RequestedTransfers' });
 StockTransfer.belongsTo(User, { foreignKey: 'requestedBy', as: 'Requester' });
+StockTransfer.belongsTo(User, { foreignKey: 'approvedBy',  as: 'Approver'  });
+StockTransfer.belongsTo(User, { foreignKey: 'completedBy', as: 'Completer' });
+StockTransfer.belongsTo(User, { foreignKey: 'rejectedBy',  as: 'Rejecter'  });
 
 // Branch-specific associations
 Branch.hasMany(ProductBranchStock, { foreignKey: 'branchId', onDelete: 'CASCADE' });

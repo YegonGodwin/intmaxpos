@@ -170,12 +170,23 @@ export interface StockTransfer {
   transferNumber: string
   fromBranch: string
   toBranch: string
-  status: 'pending' | 'approved' | 'in-transit' | 'completed' | 'rejected'
+  status: 'pending' | 'approved' | 'in-transit' | 'completed' | 'rejected' | 'cancelled'
   requestedBy: string
+  approvedBy?: string
+  completedBy?: string
+  rejectedBy?: string
+  approvedAt?: string
+  dispatchedAt?: string
+  completedAt?: string
+  rejectedAt?: string
+  rejectionReason?: string
   notes?: string
   createdAt: string
   StockTransferItems?: StockTransferItem[]
-  Requester?: { id: string; username: string }
+  Requester?:  { id: string; username: string }
+  Approver?:   { id: string; username: string }
+  Completer?:  { id: string; username: string }
+  Rejecter?:   { id: string; username: string }
 }
 
 export interface User {
