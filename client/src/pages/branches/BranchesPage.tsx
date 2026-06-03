@@ -42,6 +42,8 @@ const ROLE_BADGE: Record<string, string> = {
 export default function BranchesPage() {
   const { user } = useAuthStore()
   const isAdmin = user?.role === 'admin'
+  const isManager = user?.role === 'manager'
+  const isCashier = user?.role === 'cashier'
 
   const [branches, setBranches]       = useState<Branch[]>([])
   const [allUsers, setAllUsers]       = useState<BranchStaff[]>([])
@@ -69,14 +71,14 @@ export default function BranchesPage() {
   }, [])
 
   const fetchAllUsers = useCallback(async () => {
-    if (!isAdmin) return
+    if (isCashier) return
     try {
       const { data } = await api.get('/users')
       setAllUsers(data)
     } catch (err) {
       console.error(err)
     }
-  }, [isAdmin])
+  }, [isCashier])
 
   useEffect(() => {
     void fetchBranches()
@@ -308,29 +310,31 @@ export default function BranchesPage() {
                             <span className={cn('text-xs font-bold px-2.5 py-1 rounded-full capitalize', STATUS_BADGE[branch.status])}>{branch.status}</span>
                           </td>
                           <td className="px-5 py-4">
-                            {isAdmin && (
+                            {!isCashier && (
                               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                 {/* Activate / Deactivate toggle */}
-                                <button
-                                  onClick={e => handleToggleStatus(branch, e)}
-                                  disabled={isToggling}
-                                  title={branch.status === 'active' ? 'Deactivate' : 'Activate'}
-                                  className={cn(
-                                    'p-1.5 rounded-lg transition-colors',
-                                    branch.status === 'active'
-                                      ? 'text-green-500 hover:text-amber-500 hover:bg-amber-50'
-                                      : 'text-gray-400 hover:text-green-500 hover:bg-green-50'
-                                  )}
-                                >
-                                  {isToggling
-                                    ? <Loader2 size={14} className="animate-spin" />
-                                    : branch.status === 'active'
-                                      ? <ToggleRight size={16} />
-                                      : <ToggleLeft size={16} />
-                                  }
-                                </button>
+                                {isAdmin && (
+                                  <button
+                                    onClick={e => handleToggleStatus(branch, e)}
+                                    disabled={isToggling}
+                                    title={branch.status === 'active' ? 'Deactivate' : 'Activate'}
+                                    className={cn(
+                                      'p-1.5 rounded-lg transition-colors',
+                                      branch.status === 'active'
+                                        ? 'text-green-500 hover:text-amber-500 hover:bg-amber-50'
+                                        : 'text-gray-400 hover:text-green-500 hover:bg-green-50'
+                                    )}
+                                  >
+                                    {isToggling
+                                      ? <Loader2 size={14} className="animate-spin" />
+                                      : branch.status === 'active'
+                                        ? <ToggleRight size={16} />
+                                        : <ToggleLeft size={16} />
+                                    }
+                                  </button>
+                                )}
                                 <button onClick={e => { e.stopPropagation(); openEdit(branch) }} className="p-1.5 rounded-lg text-gray-400 hover:text-[var(--sf-blue)] hover:bg-blue-50 transition-colors"><Edit2 size={14} /></button>
-                                <button onClick={e => { e.stopPropagation(); openDelete(branch) }} className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"><Trash2 size={14} /></button>
+                                {isAdmin && <button onClick={e => { e.stopPropagation(); openDelete(branch) }} className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"><Trash2 size={14} /></button>}
                               </div>
                             )}
                           </td>
@@ -355,6 +359,8 @@ export default function BranchesPage() {
               <BranchDetail
                 branch={selected}
                 isAdmin={isAdmin}
+                isManager={isManager}
+                isCashier={isCashier}
                 allUsers={allUsers}
                 managerOptions={managerOptions}
                 onClose={() => setSelected(null)}
@@ -375,45 +381,50 @@ export default function BranchesPage() {
               <button onClick={closeModal} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400"><X size={18} /></button>
             </div>
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto">
-              <Field label="Branch Name" error={errors.name}>
-                <input value={form.name} onChange={e => setField('name', e.target.value)} placeholder="Branch 04 - Thika Road" className={inputCls(errors.name)} />
-              </Field>
-              <Field label="Branch Code" error={errors.code}>
-                <input value={form.code} onChange={e => setField('code', e.target.value)} placeholder="BR-004" className={inputCls(errors.code)} />
-              </Field>
-              <Field label="Assign Manager">
-                <select
-                  value={form.managerId}
-                  onChange={e => {
-                    const u = allUsers.find(x => x.id === e.target.value)
-                    setField('managerId', e.target.value)
-                    setField('managerName', u?.username ?? '')
-                  }}
-                  className={inputCls()}
-                >
-                  <option value="">— No manager assigned —</option>
-                  {managerOptions.map(u => (
-                    <option key={u.id} value={u.id}>{u.username}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="City">
-                <input value={form.city} onChange={e => setField('city', e.target.value)} placeholder="Nairobi" className={inputCls()} />
-              </Field>
+              {isAdmin && (
+                <>
+                  <Field label="Branch Name" error={errors.name}>
+                    <input value={form.name} onChange={e => setField('name', e.target.value)} placeholder="Branch 04 - Thika Road" className={inputCls(errors.name)} />
+                  </Field>
+                  <Field label="Branch Code" error={errors.code}>
+                    <input value={form.code} onChange={e => setField('code', e.target.value)} placeholder="BR-004" className={inputCls(errors.code)} />
+                  </Field>
+                  <Field label="Assign Manager">
+                    <select
+                      value={form.managerId}
+                      onChange={e => {
+                        const u = allUsers.find(x => x.id === e.target.value)
+                        setField('managerId', e.target.value)
+                        setField('managerName', u?.username ?? '')
+                      }}
+                      className={inputCls()}
+                    >
+                      <option value="">— No manager assigned —</option>
+                      {managerOptions.map(u => (
+                        <option key={u.id} value={u.id}>{u.username}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="City">
+                    <input value={form.city} onChange={e => setField('city', e.target.value)} placeholder="Nairobi" className={inputCls()} />
+                  </Field>
+                  <Field label="Registers" error={errors.registerCount}>
+                    <input type="number" min="0" value={form.registerCount} onChange={e => setField('registerCount', Number(e.target.value))} className={inputCls(errors.registerCount)} />
+                  </Field>
+                  <Field label="Status">
+                    <select value={form.status} onChange={e => setField('status', e.target.value as BranchStatus)} className={inputCls()}>
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </Field>
+                </>
+              )}
+              
               <Field label="Phone">
                 <input value={form.phone} onChange={e => setField('phone', e.target.value)} placeholder="+254 700 000 000" className={inputCls()} />
               </Field>
               <Field label="Email">
                 <input value={form.email} onChange={e => setField('email', e.target.value)} placeholder="branch@intmax.com" className={inputCls()} />
-              </Field>
-              <Field label="Registers" error={errors.registerCount}>
-                <input type="number" min="0" value={form.registerCount} onChange={e => setField('registerCount', Number(e.target.value))} className={inputCls(errors.registerCount)} />
-              </Field>
-              <Field label="Status">
-                <select value={form.status} onChange={e => setField('status', e.target.value as BranchStatus)} className={inputCls()}>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
               </Field>
               <div className="md:col-span-2">
                 <Field label="Address">
@@ -464,6 +475,8 @@ export default function BranchesPage() {
 interface BranchDetailProps {
   branch: Branch
   isAdmin: boolean
+  isManager: boolean
+  isCashier: boolean
   allUsers: BranchStaff[]
   managerOptions: BranchStaff[]
   onClose: () => void
@@ -473,7 +486,7 @@ interface BranchDetailProps {
 
 type DetailTab = 'overview' | 'staff' | 'inventory'
 
-function BranchDetail({ branch, isAdmin, allUsers, onClose, onEdit, onStaffChange }: BranchDetailProps) {
+function BranchDetail({ branch, isAdmin, isManager, isCashier, allUsers, onClose, onEdit, onStaffChange }: BranchDetailProps) {
   const [tab, setTab]           = useState<DetailTab>('overview')
   const [staff, setStaff]       = useState<BranchStaff[]>([])
   const [stats, setStats]       = useState<BranchStats | null>(null)
@@ -614,7 +627,7 @@ function BranchDetail({ branch, isAdmin, allUsers, onClose, onEdit, onStaffChang
         {/* ── Staff tab ── */}
         {tab === 'staff' && (
           <div className="p-5 space-y-3">
-            {isAdmin && (
+            {!isCashier && (
               <div className="relative">
                 <button
                   onClick={() => setShowAssign(v => !v)}
@@ -685,7 +698,7 @@ function BranchDetail({ branch, isAdmin, allUsers, onClose, onEdit, onStaffChang
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className={cn('text-[9px] font-bold px-1.5 py-0.5 rounded capitalize', ROLE_BADGE[u.role])}>{u.role}</span>
-                      {isAdmin && (
+                      {!isCashier && (
                         <button
                           onClick={() => handleUnassign(u.id)}
                           disabled={unassigning === u.id}
@@ -742,7 +755,7 @@ function BranchDetail({ branch, isAdmin, allUsers, onClose, onEdit, onStaffChang
       </div>
 
       {/* Footer actions */}
-      {isAdmin && (
+      {!isCashier && (
         <div className="px-5 py-4 border-t border-gray-100 shrink-0">
           <button onClick={() => onEdit(branch)} className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold text-gray-600 hover:bg-gray-50 transition-colors">
             <Edit2 size={14} /> Edit Branch

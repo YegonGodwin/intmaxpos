@@ -6,10 +6,11 @@ const {
 const { protect, authorize } = require('../middlewares/auth');
 
 router.use(protect);
-router.use(authorize('admin'));
 
 router.route('/')
-  .get(getUsers);
+  .get(authorize('admin', 'manager'), getUsers);
+
+router.use(authorize('admin'));
 
 router.route('/:id')
   .get(getUser)

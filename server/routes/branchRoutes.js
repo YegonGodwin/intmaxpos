@@ -10,18 +10,18 @@ const { protect, authorize } = require('../middlewares/auth');
 router.use(protect);
 
 router.route('/')
-  .get(authorize('admin', 'manager'), getBranches)
+  .get(authorize('admin', 'manager', 'cashier'), getBranches)
   .post(authorize('admin'), createBranch);
 
 router.route('/:id')
-  .get(authorize('admin', 'manager'), getBranch)
-  .put(authorize('admin'), updateBranch)
+  .get(authorize('admin', 'manager', 'cashier'), getBranch)
+  .put(authorize('admin', 'manager'), updateBranch)
   .delete(authorize('admin'), deleteBranch);
 
 router.patch('/:id/toggle-status', authorize('admin'), toggleBranchStatus);
-router.get('/:id/stats',           authorize('admin'), getBranchStats);
-router.get('/:id/staff',           authorize('admin'), getBranchStaff);
-router.post('/:id/staff',          authorize('admin'), assignUserToBranch);
-router.delete('/:id/staff/:userId',authorize('admin'), unassignUserFromBranch);
+router.get('/:id/stats',           authorize('admin', 'manager', 'cashier'), getBranchStats);
+router.get('/:id/staff',           authorize('admin', 'manager', 'cashier'), getBranchStaff);
+router.post('/:id/staff',          authorize('admin', 'manager'), assignUserToBranch);
+router.delete('/:id/staff/:userId',authorize('admin', 'manager'), unassignUserFromBranch);
 
 module.exports = router;

@@ -1,9 +1,15 @@
 const { User, Branch } = require('../models');
 
-// @desc  Get all users (admin only)
+// @desc  Get all users (admin or manager)
 exports.getUsers = async (req, res) => {
   try {
+    const where = {};
+    if (req.user.role === 'manager') {
+      const { Op } = require('sequelize');
+      where.role = { [Op.in]: ['cashier', 'manager'] }; // Let them see themselves and cashiers
+    }
     const users = await User.findAll({
+      where,
       attributes: { exclude: ['password'] },
       include: [{ model: Branch, required: false }],
       order: [['createdAt', 'DESC']]

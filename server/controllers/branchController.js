@@ -20,6 +20,13 @@ exports.getBranches = async (req, res) => {
     const { search, status } = req.query;
     const where = {};
 
+    if (req.user.role !== 'admin') {
+      if (!req.user.branchId) {
+        return res.json([]);
+      }
+      where.id = req.user.branchId;
+    }
+
     if (status && status !== 'all') where.status = status;
     if (!status) where.status = 'active';
 
@@ -44,6 +51,9 @@ exports.getBranches = async (req, res) => {
 // @desc  Get single branch
 exports.getBranch = async (req, res) => {
   try {
+    if (req.user.role !== 'admin' && String(req.user.branchId) !== String(req.params.id)) {
+      return res.status(403).json({ message: 'Not authorized to access this branch' });
+    }
     const branch = await Branch.findByPk(req.params.id);
     if (!branch) return res.status(404).json({ message: 'Branch not found' });
     res.json(branch);
@@ -79,26 +89,42 @@ exports.createBranch = async (req, res) => {
 // @desc  Update branch
 exports.updateBranch = async (req, res) => {
   try {
+    if (req.user.role !== 'admin' && (req.user.role !== 'manager' || String(req.user.branchId) !== String(req.params.id))) {
+      return res.status(403).json({ message: 'Not authorized to update this branch' });
+    }
+
     const branch = await Branch.findByPk(req.params.id);
     if (!branch) return res.status(404).json({ message: 'Branch not found' });
 
-    const payload = normalizePayload(req.body);
+    let payload = normalizePayload(req.body);
     if (!payload.name || !payload.code) {
       return res.status(400).json({ message: 'Branch name and code are required' });
+    }
+    
+    // Managers can only update certain fields, prevent them from changing core config
+    if (req.user.role === 'manager') {
+      payload = {
+        phone: payload.phone,
+        email: payload.email,
+        address: payload.address,
+        notes: payload.notes
+      };
     }
 
     await branch.update(payload);
 
-    // Handle manager reassignment: unassign previous manager, assign new one
-    const newManagerId = req.body.managerId || null;
-    if (newManagerId) {
-      // Unassign any existing manager for this branch
-      await User.update({ branchId: null }, {
-        where: { branchId: branch.id, role: 'manager' }
-      });
-      const manager = await User.findByPk(newManagerId);
-      if (manager && manager.role === 'manager') {
-        await manager.update({ branchId: branch.id });
+    if (req.user.role === 'admin') {
+      // Handle manager reassignment: unassign previous manager, assign new one
+      const newManagerId = req.body.managerId || null;
+      if (newManagerId) {
+        // Unassign any existing manager for this branch
+        await User.update({ branchId: null }, {
+          where: { branchId: branch.id, role: 'manager' }
+        });
+        const manager = await User.findByPk(newManagerId);
+        if (manager && manager.role === 'manager') {
+          await manager.update({ branchId: branch.id });
+        }
       }
     }
 
@@ -138,6 +164,9 @@ exports.toggleBranchStatus = async (req, res) => {
 // @desc  Get staff assigned to a branch
 exports.getBranchStaff = async (req, res) => {
   try {
+    if (req.user.role !== 'admin' && String(req.user.branchId) !== String(req.params.id)) {
+      return res.status(403).json({ message: 'Not authorized to view staff for this branch' });
+    }
     const branch = await Branch.findByPk(req.params.id);
     if (!branch) return res.status(404).json({ message: 'Branch not found' });
 
@@ -155,6 +184,10 @@ exports.getBranchStaff = async (req, res) => {
 // @desc  Assign a user to this branch (updates user.branchId)
 exports.assignUserToBranch = async (req, res) => {
   try {
+    if (req.user.role !== 'admin' && String(req.user.branchId) !== String(req.params.id)) {
+      return res.status(403).json({ message: 'Not authorized to assign staff to this branch' });
+    }
+
     const { userId } = req.body;
     const branch = await Branch.findByPk(req.params.id);
     if (!branch) return res.status(404).json({ message: 'Branch not found' });
@@ -174,6 +207,10 @@ exports.assignUserToBranch = async (req, res) => {
 // @desc  Unassign a user from this branch (clears user.branchId)
 exports.unassignUserFromBranch = async (req, res) => {
   try {
+    if (req.user.role !== 'admin' && String(req.user.branchId) !== String(req.params.id)) {
+      return res.status(403).json({ message: 'Not authorized to unassign staff from this branch' });
+    }
+
     const user = await User.findByPk(req.params.userId);
     if (!user) return res.status(404).json({ message: 'User not found' });
     if (String(user.branchId) !== String(req.params.id)) {
@@ -191,6 +228,9 @@ exports.unassignUserFromBranch = async (req, res) => {
 // @desc  Get inventory + sales snapshot for a branch
 exports.getBranchStats = async (req, res) => {
   try {
+    if (req.user.role !== 'admin' && String(req.user.branchId) !== String(req.params.id)) {
+      return res.status(403).json({ message: 'Not authorized to view stats for this branch' });
+    }
     const branch = await Branch.findByPk(req.params.id);
     if (!branch) return res.status(404).json({ message: 'Branch not found' });
 
