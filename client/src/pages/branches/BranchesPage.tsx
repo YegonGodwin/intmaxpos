@@ -42,7 +42,6 @@ const ROLE_BADGE: Record<string, string> = {
 export default function BranchesPage() {
   const { user } = useAuthStore()
   const isAdmin = user?.role === 'admin'
-  const isManager = user?.role === 'manager'
   const isCashier = user?.role === 'cashier'
 
   const [branches, setBranches]       = useState<Branch[]>([])
@@ -358,8 +357,6 @@ export default function BranchesPage() {
             {selected && (
               <BranchDetail
                 branch={selected}
-                isAdmin={isAdmin}
-                isManager={isManager}
                 isCashier={isCashier}
                 allUsers={allUsers}
                 managerOptions={managerOptions}
@@ -474,8 +471,6 @@ export default function BranchesPage() {
 
 interface BranchDetailProps {
   branch: Branch
-  isAdmin: boolean
-  isManager: boolean
   isCashier: boolean
   allUsers: BranchStaff[]
   managerOptions: BranchStaff[]
@@ -486,7 +481,7 @@ interface BranchDetailProps {
 
 type DetailTab = 'overview' | 'staff' | 'inventory'
 
-function BranchDetail({ branch, isAdmin, isManager, isCashier, allUsers, onClose, onEdit, onStaffChange }: BranchDetailProps) {
+function BranchDetail({ branch, isCashier, allUsers, onClose, onEdit, onStaffChange }: BranchDetailProps) {
   const [tab, setTab]           = useState<DetailTab>('overview')
   const [staff, setStaff]       = useState<BranchStaff[]>([])
   const [stats, setStats]       = useState<BranchStats | null>(null)

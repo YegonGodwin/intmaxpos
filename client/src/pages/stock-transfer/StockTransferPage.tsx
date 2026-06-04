@@ -50,7 +50,7 @@ export const selectCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounde
 // ─── Main page component ──────────────────────────────────────────────────────
 
 export default function StockTransferPage() {
-  const { user, activeBranchId, activeBranchName } = useAuthStore()
+  const { user, activeBranchName } = useAuthStore()
   const isAdmin   = user?.role === 'admin'
   const isManager = user?.role === 'manager'
 
@@ -91,13 +91,13 @@ export default function StockTransferPage() {
   }, [fetchTransfers])
 
   const openNew = () => {
-    const mode = isAdmin ? 'admin' : 'request'
+    let mode: 'request' | 'send' | 'admin' = isAdmin ? 'admin' : 'request'
     setTransferType(mode)
     setNotes(''); setLines([{ ...EMPTY_LINE }]); setSubmitError(null)
     if (mode === 'request') {
       setToBranch(activeBranchName ?? '')
       setFromBranch(activeBranches.find(b => b.name !== activeBranchName)?.name ?? '')
-    } else if (mode === 'send') {
+    } else if ((mode as string) === 'send') {
       setFromBranch(activeBranchName ?? '')
       setToBranch(activeBranches.find(b => b.name !== activeBranchName)?.name ?? '')
     } else {

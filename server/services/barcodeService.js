@@ -151,24 +151,31 @@ const namePrefix = (name) => {
  * Generates unique unit barcodes using a name-derived 2-letter prefix + 4-digit serial.
  * Format: FM-0001, FM-0002, … (continuing from the highest existing serial for that prefix)
  * Serials are global per prefix across all StockUnits to avoid collisions.
+ *
+ * Returns an array of { barcode, sequence } where sequence is the cumulative
+ * unit number for this product (e.g. 11, 12, 13 on a restock after 10 units).
+ *
+ * Must be called inside a transaction (t) so the locked reads prevent races.
  */
-const generateUnitBarcode = async (productId, count = 1) => {
+const generateUnitBarcode = async (productId, count = 1, t) => {
   const { StockUnit } = require('../models');
-  const product = await Product.findByPk(productId);
+  const product = await Product.findByPk(productId, { transaction: t });
   if (!product) throw new Error('Product not found');
 
   const prefix = namePrefix(product.name);
   const likePrefix = `${prefix}-`;
 
-  // Find the highest existing serial for this prefix across ALL stock units
-  const existingUnits = await StockUnit.findAll({
+  // Locked read: highest barcode serial for this prefix (uniqueness across products)
+  const existingByPrefix = await StockUnit.findAll({
     where: { barcode: { [Op.like]: `${likePrefix}%` } },
     attributes: ['barcode'],
-    raw: true
+    lock: t ? t.LOCK.UPDATE : undefined,
+    transaction: t,
+    raw: true,
   });
 
   let maxSerial = 0;
-  for (const unit of existingUnits) {
+  for (const unit of existingByPrefix) {
     const serialStr = unit.barcode.slice(likePrefix.length);
     if (/^\d+$/.test(serialStr)) {
       const serial = parseInt(serialStr, 10);
@@ -176,12 +183,26 @@ const generateUnitBarcode = async (productId, count = 1) => {
     }
   }
 
-  const generatedBarcodes = [];
+  // Locked read: highest unitSequence for THIS product (cumulative labelling)
+  const lastUnit = await StockUnit.findOne({
+    where: { productId },
+    attributes: ['unitSequence'],
+    order: [['unitSequence', 'DESC']],
+    lock: t ? t.LOCK.UPDATE : undefined,
+    transaction: t,
+    raw: true,
+  });
+  const maxSequence = (lastUnit && lastUnit.unitSequence) ? lastUnit.unitSequence : 0;
+
+  const generated = [];
   for (let i = 1; i <= count; i++) {
-    generatedBarcodes.push(`${likePrefix}${String(maxSerial + i).padStart(4, '0')}`);
+    generated.push({
+      barcode: `${likePrefix}${String(maxSerial + i).padStart(4, '0')}`,
+      sequence: maxSequence + i,
+    });
   }
 
-  return count === 1 ? generatedBarcodes[0] : generatedBarcodes;
+  return generated;
 };
 
 module.exports = {

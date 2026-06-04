@@ -386,21 +386,21 @@ export default function ProductsPage() {
         branchId: form.branchId || activeBranchId || undefined,
         quantity: overrideQty,
       })
-      const { product: p, unitBarcodes } = data as {
+      const { product: p, units } = data as {
         product: { name: string; category: string | null; unit: string }
-        unitBarcodes: string[]
+        units: { barcode: string; unitNum: number; totalUnits: number }[]
       }
-      const labels = unitBarcodes.map((barcode, i) => ({
+      const labels = units.map(u => ({
         name: p.name,
         category: p.category ?? '',
-        barcode,
+        barcode: u.barcode,
         unit: p.unit,
-        unitNum: i + 1,
-        totalUnits: unitBarcodes.length,
+        unitNum: u.unitNum,
+        totalUnits: u.totalUnits,
       }))
       const win = window.open('', 'barcode-print', 'width=700,height=900')
       if (!win) return
-      win.document.write(buildA4PrintHtml(`${p.name} — ${unitBarcodes.length} label${unitBarcodes.length !== 1 ? 's' : ''}`, labels))
+      win.document.write(buildA4PrintHtml(`${p.name} — ${units.length} label${units.length !== 1 ? 's' : ''}`, labels))
       win.document.close()
     } catch (err) {
       console.error('Failed to fetch barcode print data:', err)
@@ -432,18 +432,18 @@ export default function ProductsPage() {
         const { data } = await api.post(`/products/${p.id}/print-barcodes`, {
           branchId: activeBranchId || undefined,
         })
-        const { product: pd, unitBarcodes } = data as {
+        const { product: pd, units } = data as {
           product: { name: string; category: string | null; unit: string }
-          unitBarcodes: string[]
+          units: { barcode: string; unitNum: number; totalUnits: number }[]
         }
-        unitBarcodes.forEach((barcode, i) => {
+        units.forEach(u => {
           allLabels.push({
             name: pd.name,
             category: pd.category ?? '',
-            barcode,
+            barcode: u.barcode,
             unit: pd.unit,
-            unitNum: i + 1,
-            totalUnits: unitBarcodes.length,
+            unitNum: u.unitNum,
+            totalUnits: u.totalUnits,
           })
         })
       } catch {

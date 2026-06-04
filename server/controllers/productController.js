@@ -1,5 +1,6 @@
 const { Product, Category, StockUnit, ProductBranchStock, Branch } = require('../models');
 const { Op } = require('sequelize');
+const sequelize = require('../config/database');
 const { ensureProductStockInitialized, syncGlobalStock, adjustBranchStock } = require('../services/branchStockService');
 
 const normalizeBarcode = (barcode) => {
@@ -341,39 +342,52 @@ exports.getPrintBarcodeData = async (req, res) => {
 
     const labelCount = quantity && quantity > 0 ? quantity : (stockCount || 1);
 
-    // Find existing available StockUnit barcodes for this product+branch
+    // Find existing available StockUnit records for this product+branch (with their sequences)
     const existingUnits = await StockUnit.findAll({
       where: {
         productId: product.id,
         status: 'available',
         ...(activeBranchId ? { branchId: activeBranchId } : {}),
       },
-      attributes: ['barcode'],
-      order: [['createdAt', 'ASC']],
+      attributes: ['barcode', 'unitSequence'],
+      order: [['unitSequence', 'ASC'], ['createdAt', 'ASC']],
       raw: true,
     });
 
-    let unitBarcodes = existingUnits.map(u => u.barcode);
+    let units = existingUnits.map(u => ({ barcode: u.barcode, sequence: u.unitSequence }));
 
-    // Generate and persist any missing units
-    const missing = labelCount - unitBarcodes.length;
+    // Generate and persist any missing units inside a transaction to prevent race conditions
+    const missing = labelCount - units.length;
     if (missing > 0) {
-      const newBarcodes = await barcodeService.generateUnitBarcode(product.id, missing);
-      const barcodeArray = Array.isArray(newBarcodes) ? newBarcodes : [newBarcodes];
-
-      for (const barcode of barcodeArray) {
-        await StockUnit.create({
-          productId: product.id,
-          barcode,
-          status: 'available',
-          branchId: activeBranchId || null,
-        });
-        unitBarcodes.push(barcode);
-      }
+      const newUnits = await sequelize.transaction(async (t) => {
+        const generated = await barcodeService.generateUnitBarcode(product.id, missing, t);
+        const created = [];
+        for (const { barcode, sequence } of generated) {
+          await StockUnit.create({
+            productId: product.id,
+            barcode,
+            unitSequence: sequence,
+            status: 'available',
+            branchId: activeBranchId || null,
+          }, { transaction: t });
+          created.push({ barcode, sequence });
+        }
+        return created;
+      });
+      units = units.concat(newUnits);
     }
 
     // Trim to labelCount in case existing units exceed the requested quantity
-    unitBarcodes = unitBarcodes.slice(0, labelCount);
+    units = units.slice(0, labelCount);
+
+    // totalUnits = highest sequence number ever assigned to this product (cumulative)
+    const maxSeqRow = await StockUnit.findOne({
+      where: { productId: product.id },
+      attributes: ['unitSequence'],
+      order: [['unitSequence', 'DESC']],
+      raw: true,
+    });
+    const totalUnits = (maxSeqRow && maxSeqRow.unitSequence) ? maxSeqRow.unitSequence : units.length;
 
     res.json({
       product: {
@@ -382,7 +396,7 @@ exports.getPrintBarcodeData = async (req, res) => {
         unit: product.unit,
         category: product.Category?.name || null,
       },
-      unitBarcodes,
+      units: units.map(u => ({ barcode: u.barcode, unitNum: u.sequence, totalUnits })),
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -405,21 +419,25 @@ exports.addStockUnits = async (req, res) => {
       return res.status(400).json({ message: 'No active branch available to assign stock units' });
     }
 
-    const createdUnits = [];
-    const barcodes = await barcodeService.generateUnitBarcode(productId, units.length);
-
-    for (let i = 0; i < units.length; i++) {
-      const unit = await StockUnit.create({
-        productId,
-        barcode: Array.isArray(barcodes) ? barcodes[i] : barcodes,
-        expiryDate: units[i].expiryDate,
-        costPrice: units[i].costPrice,
-        batchNumber: units[i].batchNumber,
-        status: 'available',
-        branchId: targetBranchId
-      });
-      createdUnits.push(unit);
-    }
+    const createdUnits = await sequelize.transaction(async (t) => {
+      const generated = await barcodeService.generateUnitBarcode(productId, units.length, t);
+      const result = [];
+      for (let i = 0; i < units.length; i++) {
+        const { barcode, sequence } = generated[i];
+        const unit = await StockUnit.create({
+          productId,
+          barcode,
+          unitSequence: sequence,
+          expiryDate: units[i].expiryDate,
+          costPrice: units[i].costPrice,
+          batchNumber: units[i].batchNumber,
+          status: 'available',
+          branchId: targetBranchId
+        }, { transaction: t });
+        result.push(unit);
+      }
+      return result;
+    });
 
     // Update product stock quantity specifically for the branch
     await adjustBranchStock(productId, targetBranchId, units.length);
