@@ -27,19 +27,26 @@ const app = express();
 app.use(helmet());
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow all *.intmax.com subdomains + local dev origins
-    const allowed = [
-      /^https?:\/\/([\w-]+\.)?intmax\.com$/,
-      /^http:\/\/localhost:\d+$/,
-      /^http:\/\/127\.0\.0\.1:\d+$/
+    // If no origin (e.g. mobile apps, curl, Postman, same-origin), allow
+    if (!origin) return callback(null, true);
+
+    const allowedPatterns = [
+      /^https?:\/\/([\w-]+\.)*intmax\.com(:\d+)?$/,
+      /^https?:\/\/([\w-]+\.)*localhost(:\d+)?$/,
+      /^https?:\/\/127\.0\.0\.1(:\d+)?$/,
+      /^https?:\/\/([\w-]+\.)*vercel\.app$/
     ];
-    if (!origin || allowed.some(re => re.test(origin))) {
+
+    const isAllowed = allowedPatterns.some(re => re.test(origin));
+    if (isAllowed || process.env.NODE_ENV !== 'production') {
       callback(null, true);
     } else {
-      callback(new Error(`CORS: origin ${origin} not allowed`));
+      callback(null, false);
     }
   },
-  credentials: true
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-Subdomain']
 }));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(express.json({ limit: '50mb' }));
@@ -94,6 +101,21 @@ const startServer = async () => {
   try {
     await sequelize.authenticate();
     console.log('Database connected.');
+
+    // Ensure PostgreSQL ENUM type includes superadmin if the table already existed
+    try {
+      await sequelize.query(`
+        DO $$
+        BEGIN
+          IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'enum_Users_role') THEN
+            ALTER TYPE "enum_Users_role" ADD VALUE IF NOT EXISTS 'superadmin';
+          END IF;
+        END
+        $$;
+      `);
+    } catch (e) {
+      console.warn('Enum check notice:', e.message);
+    }
 
     await sequelize.sync({ alter: process.env.NODE_ENV !== 'production' });
     console.log('Models synced.');

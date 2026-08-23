@@ -41,6 +41,14 @@ const seedDatabase = async () => {
     // 2. Create Default Users with Branch Assignments
     await User.bulkCreate([
       {
+        username: 'superadmin',
+        email: 'superadmin@intmax.com',
+        password: 'superadminpassword123',
+        role: 'superadmin',
+        branchId: null,
+        tenantId: null
+      },
+      {
         username: 'admin',
         email: 'admin@intmax.com',
         password: 'adminpassword123',
@@ -62,7 +70,7 @@ const seedDatabase = async () => {
         branchId: westlandsBranch.id // Westlands
       }
     ], { individualHooks: true });
-    console.log('Users seeded (Admin, Manager, Cashier)');
+    console.log('Users seeded (Superadmin, Admin, Manager, Cashier)');
 
     // 3. Create Categories
     const categoriesData = [

@@ -23,11 +23,14 @@ async function tenantMiddleware(req, res, next) {
     const hostWithoutPort = host.split(':')[0];
     const parts = hostWithoutPort.split('.');
 
-    // Must have at least 3 parts (sub.domain.tld) and NOT be localhost or an IP
-    const isLocalhost = hostWithoutPort === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(hostWithoutPort);
-    if (!isLocalhost && parts.length >= 3) {
-      subdomain = parts[0].toLowerCase();
-      // Ignore "www" as a real tenant
+    // Must have at least 3 parts (sub.domain.tld) or be a subdomain on localhost (e.g. esna.localhost)
+    const isBareLocalhost = hostWithoutPort === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(hostWithoutPort);
+    if (!isBareLocalhost) {
+      if (parts.length >= 3) {
+        subdomain = parts[0].toLowerCase();
+      } else if (parts.length === 2 && hostWithoutPort.endsWith('.localhost')) {
+        subdomain = parts[0].toLowerCase();
+      }
       if (subdomain === 'www') subdomain = null;
     }
 
