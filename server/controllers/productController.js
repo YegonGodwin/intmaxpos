@@ -42,6 +42,7 @@ exports.getProducts = async (req, res) => {
       ];
     }
     if (categoryId) where.categoryId = categoryId;
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
 
     // Non-admins must have a branch assigned; block access if not
     if (req.user.role !== 'admin' && !req.user.branchId) {
@@ -201,7 +202,7 @@ exports.createProduct = async (req, res) => {
       return res.status(400).json({ message: 'A product with this barcode already exists' });
     }
 
-    const product = await Product.create(payload);
+    const product = await Product.create({ ...payload, tenantId: req.tenant?.id || null });
 
     // Only create a branch stock record if there is actual stock to assign.
     // Non-admins are locked to their own branch; admins can specify a branchId.

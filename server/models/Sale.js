@@ -67,6 +67,10 @@ const Sale = sequelize.define('Sale', {
   branchId: {
     type: DataTypes.UUID,
     allowNull: true
+  },
+  tenantId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

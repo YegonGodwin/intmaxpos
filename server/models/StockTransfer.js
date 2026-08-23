@@ -62,6 +62,10 @@ const StockTransfer = sequelize.define('StockTransfer', {
   },
   notes: {
     type: DataTypes.TEXT
+  },
+  tenantId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

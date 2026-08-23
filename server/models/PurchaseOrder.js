@@ -33,6 +33,10 @@ const PurchaseOrder = sequelize.define('PurchaseOrder', {
   },
   notes: {
     type: DataTypes.TEXT
+  },
+  tenantId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

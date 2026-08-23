@@ -184,8 +184,22 @@ export default function ProductsPage() {
         await printBarcodesForProduct(savedProduct, payload.stockQuantity)
       }
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setErrors(e => ({ ...e, name: msg ?? 'Save failed' }))
+      const errorObj = err as { response?: { status?: number; data?: { message?: string } | string } }
+      const status = errorObj.response?.status
+      const rawData = errorObj.response?.data
+      const msg = typeof rawData === 'object' && rawData?.message
+        ? rawData.message
+        : typeof rawData === 'string'
+          ? rawData
+          : undefined
+
+      const isPayloadTooLarge = status === 413 || (msg && /entity too large|payload too large/i.test(msg))
+
+      if (isPayloadTooLarge) {
+        setErrors(e => ({ ...e, image: 'The selected image is too large. Please choose a smaller image file.' }))
+      } else {
+        setErrors(e => ({ ...e, name: msg ?? 'Save failed' }))
+      }
     } finally {
       setSaving(false)
     }
@@ -211,6 +225,44 @@ export default function ProductsPage() {
   }
 
   // ─── Product Image Handlers ──────────────────────────────────────────────────
+  const compressImageFile = (file: File, maxWidth = 800, maxHeight = 800, quality = 0.8): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onerror = () => reject(new Error('Failed to read file'))
+      reader.onload = (event) => {
+        const img = new Image()
+        img.onerror = () => reject(new Error('Failed to load image'))
+        img.onload = () => {
+          let width = img.width
+          let height = img.height
+
+          if (width > maxWidth || height > maxHeight) {
+            if (width / height > maxWidth / maxHeight) {
+              height = Math.round((height * maxWidth) / width)
+              width = maxWidth
+            } else {
+              width = Math.round((width * maxHeight) / height)
+              height = maxHeight
+            }
+          }
+
+          const canvas = document.createElement('canvas')
+          canvas.width = width
+          canvas.height = height
+          const ctx = canvas.getContext('2d')
+          if (!ctx) {
+            return resolve(event.target?.result as string)
+          }
+          ctx.drawImage(img, 0, 0, width, height)
+          const dataUrl = canvas.toDataURL('image/jpeg', quality)
+          resolve(dataUrl)
+        }
+        img.src = event.target?.result as string
+      }
+      reader.readAsDataURL(file)
+    })
+  }
+
   const generateEmojiAvatar = (emoji: string) => {
     const canvas = document.createElement('canvas')
     canvas.width = 200
@@ -246,16 +298,22 @@ export default function ProductsPage() {
     if (dataUrl) setField('image', dataUrl)
   }
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
 
-    const reader = new FileReader()
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string
-      setField('image', dataUrl)
+    try {
+      const compressedDataUrl = await compressImageFile(file)
+      setField('image', compressedDataUrl)
+    } catch (err) {
+      console.error('Image compression failed:', err)
+      const reader = new FileReader()
+      reader.onload = (event) => {
+        const dataUrl = event.target?.result as string
+        setField('image', dataUrl)
+      }
+      reader.readAsDataURL(file)
     }
-    reader.readAsDataURL(file)
   }
 
   const generateBarcode = async () => {
@@ -835,6 +893,9 @@ export default function ProductsPage() {
                   </div>
                 </div>
               </div>
+              {errors.image && (
+                <p className="text-xs font-medium text-red-500 -mt-2 mb-2 px-1">{errors.image}</p>
+              )}
               <Field label="Product Name" error={errors.name}>
                 <input type="text" placeholder="e.g. Fresh Milk 1L" value={form.name} onChange={e => setField('name', e.target.value)} className={inputCls(!!errors.name)} />
               </Field>

@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import AppShell from '@/components/layout/AppShell'
 import ProtectedRoute from '@/components/auth/ProtectedRoute'
+import SuperAdminRoute from '@/components/auth/SuperAdminRoute'
 import RoleRedirect from '@/components/auth/RoleRedirect'
 import LoginPage from '@/pages/auth/LoginPage'
 import UnauthorizedPage from '@/pages/auth/UnauthorizedPage'
@@ -14,6 +15,9 @@ import SuppliersPage from '@/pages/suppliers/SuppliersPage'
 import BranchesPage from '@/pages/branches/BranchesPage'
 import ReportsPage from '@/pages/reports/ReportsPage'
 import SettingsPage from '@/pages/settings/SettingsPage'
+import SuperAdminLayout from '@/pages/superadmin/SuperAdminLayout'
+import SuperAdminOverview from '@/pages/superadmin/SuperAdminOverview'
+import TenantsPage from '@/pages/superadmin/TenantsPage'
 
 const protect = (element: React.ReactNode) => (
   <ProtectedRoute>{element}</ProtectedRoute>
@@ -23,6 +27,17 @@ export const router = createBrowserRouter([
   { path: '/login',        element: <LoginPage /> },
   { path: '/unauthorized', element: <UnauthorizedPage /> },
 
+  // ── Super-admin panel ─────────────────────────────────────────────────────
+  {
+    path: '/superadmin',
+    element: <SuperAdminRoute><SuperAdminLayout /></SuperAdminRoute>,
+    children: [
+      { index: true,         element: <SuperAdminOverview /> },
+      { path: 'tenants',     element: <TenantsPage /> },
+    ],
+  },
+
+  // ── Tenant app ────────────────────────────────────────────────────────────
   {
     path: '/',
     element: <ProtectedRoute><AppShell /></ProtectedRoute>,

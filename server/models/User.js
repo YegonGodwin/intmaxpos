@@ -36,6 +36,10 @@ const User = sequelize.define('User', {
   branchId: {
     type: DataTypes.UUID,
     allowNull: true
+  },
+  tenantId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 }, {
   hooks: {

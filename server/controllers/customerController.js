@@ -1,11 +1,12 @@
 const { Customer } = require('../models');
 const { Op } = require('sequelize');
 
-// @desc  Get all customers
+// @desc  Get all customers (tenant-scoped)
 exports.getCustomers = async (req, res) => {
   try {
     const { search, page = 1, limit = 50 } = req.query;
     const where = { isActive: true };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
 
     if (search) {
       where[Op.or] = [
@@ -32,7 +33,9 @@ exports.getCustomers = async (req, res) => {
 // @desc  Get single customer
 exports.getCustomer = async (req, res) => {
   try {
-    const customer = await Customer.findByPk(req.params.id);
+    const where = { id: req.params.id };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const customer = await Customer.findOne({ where });
     if (!customer || !customer.isActive) {
       return res.status(404).json({ message: 'Customer not found' });
     }
@@ -45,14 +48,17 @@ exports.getCustomer = async (req, res) => {
 // @desc  Create customer
 exports.createCustomer = async (req, res) => {
   try {
+    const tenantId = req.tenant?.id || null;
     const { name, email, phone } = req.body;
 
     if (email) {
-      const exists = await Customer.findOne({ where: { email } });
+      const emailWhere = { email };
+      if (tenantId) emailWhere.tenantId = tenantId;
+      const exists = await Customer.findOne({ where: emailWhere });
       if (exists) return res.status(400).json({ message: 'Email already in use' });
     }
 
-    const customer = await Customer.create({ name, email, phone });
+    const customer = await Customer.create({ name, email, phone, tenantId });
     res.status(201).json(customer);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -62,15 +68,19 @@ exports.createCustomer = async (req, res) => {
 // @desc  Update customer
 exports.updateCustomer = async (req, res) => {
   try {
-    const customer = await Customer.findByPk(req.params.id);
+    const tenantId = req.tenant?.id;
+    const where = { id: req.params.id };
+    if (tenantId) where.tenantId = tenantId;
+    const customer = await Customer.findOne({ where });
     if (!customer || !customer.isActive) {
       return res.status(404).json({ message: 'Customer not found' });
     }
 
     const { name, email, phone } = req.body;
-
     if (email && email !== customer.email) {
-      const exists = await Customer.findOne({ where: { email } });
+      const emailWhere = { email };
+      if (tenantId) emailWhere.tenantId = tenantId;
+      const exists = await Customer.findOne({ where: emailWhere });
       if (exists) return res.status(400).json({ message: 'Email already in use' });
     }
 
@@ -84,9 +94,10 @@ exports.updateCustomer = async (req, res) => {
 // @desc  Soft-delete customer
 exports.deleteCustomer = async (req, res) => {
   try {
-    const customer = await Customer.findByPk(req.params.id);
+    const where = { id: req.params.id };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const customer = await Customer.findOne({ where });
     if (!customer) return res.status(404).json({ message: 'Customer not found' });
-
     await customer.update({ isActive: false });
     res.json({ message: 'Customer removed' });
   } catch (error) {

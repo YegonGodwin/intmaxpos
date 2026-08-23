@@ -46,6 +46,10 @@ const Branch = sequelize.define('Branch', {
   },
   notes: {
     type: DataTypes.TEXT
+  },
+  tenantId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

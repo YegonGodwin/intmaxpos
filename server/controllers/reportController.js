@@ -13,6 +13,8 @@ exports.getSalesSummary = async (req, res) => {
       };
     }
 
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+
     if (req.user.role !== 'admin') {
       if (!req.user.branchId) {
         return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });

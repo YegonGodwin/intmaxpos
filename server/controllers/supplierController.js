@@ -1,11 +1,12 @@
 const { Supplier, PurchaseOrder, PurchaseOrderItem, User, sequelize } = require('../models');
 const { Op } = require('sequelize');
 
-// @desc  Get all suppliers
+// @desc  Get all suppliers (tenant-scoped)
 exports.getSuppliers = async (req, res) => {
   try {
     const { search } = req.query;
     const where = { isActive: true };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
 
     if (search) {
       where[Op.or] = [
@@ -24,12 +25,11 @@ exports.getSuppliers = async (req, res) => {
 // @desc  Get single supplier
 exports.getSupplier = async (req, res) => {
   try {
-    const supplier = await Supplier.findByPk(req.params.id, {
-      include: [{
-        model: PurchaseOrder,
-        include: [PurchaseOrderItem],
-        order: [['createdAt', 'DESC']]
-      }]
+    const where = { id: req.params.id };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const supplier = await Supplier.findOne({
+      where,
+      include: [{ model: PurchaseOrder, include: [PurchaseOrderItem], order: [['createdAt', 'DESC']] }]
     });
     if (!supplier || !supplier.isActive) {
       return res.status(404).json({ message: 'Supplier not found' });
@@ -43,7 +43,8 @@ exports.getSupplier = async (req, res) => {
 // @desc  Create supplier
 exports.createSupplier = async (req, res) => {
   try {
-    const supplier = await Supplier.create(req.body);
+    const tenantId = req.tenant?.id || null;
+    const supplier = await Supplier.create({ ...req.body, tenantId });
     res.status(201).json(supplier);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -53,7 +54,9 @@ exports.createSupplier = async (req, res) => {
 // @desc  Update supplier
 exports.updateSupplier = async (req, res) => {
   try {
-    const supplier = await Supplier.findByPk(req.params.id);
+    const where = { id: req.params.id };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const supplier = await Supplier.findOne({ where });
     if (!supplier || !supplier.isActive) {
       return res.status(404).json({ message: 'Supplier not found' });
     }
@@ -67,9 +70,10 @@ exports.updateSupplier = async (req, res) => {
 // @desc  Soft-delete supplier
 exports.deleteSupplier = async (req, res) => {
   try {
-    const supplier = await Supplier.findByPk(req.params.id);
+    const where = { id: req.params.id };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const supplier = await Supplier.findOne({ where });
     if (!supplier) return res.status(404).json({ message: 'Supplier not found' });
-
     await supplier.update({ isActive: false });
     res.json({ message: 'Supplier removed' });
   } catch (error) {
@@ -77,51 +81,43 @@ exports.deleteSupplier = async (req, res) => {
   }
 };
 
-// ── Purchase Orders ──────────────────────────────────────────────────────────
+// ── Purchase Orders ───────────────────────────────────────────────────────────
 
-// @desc  Get all POs (optionally filtered by supplier)
 exports.getPurchaseOrders = async (req, res) => {
   try {
     const where = {};
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
     if (req.query.supplierId) where.supplierId = req.query.supplierId;
 
     const orders = await PurchaseOrder.findAll({
       where,
-      include: [
-        { model: PurchaseOrderItem },
-        { model: Supplier, attributes: ['id', 'name'] }
-      ],
+      include: [{ model: PurchaseOrderItem }, { model: Supplier, attributes: ['id', 'name'] }],
       order: [['createdAt', 'DESC']]
     });
     res.json(orders);
   } catch (error) {
-    console.error('getPurchaseOrders Error:', error);
-    res.status(500).json({ message: error.message || 'Error fetching purchase orders' });
+    res.status(500).json({ message: error.message });
   }
 };
 
-// @desc  Create purchase order
 exports.createPurchaseOrder = async (req, res) => {
   const transaction = await sequelize.transaction();
   try {
+    const tenantId = req.tenant?.id || null;
     const { supplierId, items, expectedAt, notes } = req.body;
 
-    const supplier = await Supplier.findByPk(supplierId, { transaction });
+    const supplierWhere = { id: supplierId };
+    if (tenantId) supplierWhere.tenantId = tenantId;
+    const supplier = await Supplier.findOne({ where: supplierWhere, transaction });
     if (!supplier) throw new Error('Supplier not found');
 
-    // Generate PO number
-    const count = await PurchaseOrder.count({ transaction });
+    const count = await PurchaseOrder.count({ where: tenantId ? { tenantId } : {}, transaction });
     const poNumber = `PO-${String(count + 1).padStart(4, '0')}`;
 
     let totalAmount = 0;
     const po = await PurchaseOrder.create({
-      poNumber,
-      supplierId,
-      userId: req.user.id,
-      status: 'draft',
-      totalAmount: 0,
-      expectedAt,
-      notes
+      poNumber, supplierId, userId: req.user.id,
+      status: 'draft', totalAmount: 0, expectedAt, notes, tenantId
     }, { transaction });
 
     for (const item of items) {
@@ -138,8 +134,6 @@ exports.createPurchaseOrder = async (req, res) => {
     }
 
     await po.update({ totalAmount }, { transaction });
-
-    // Update supplier outstanding balance and order count
     await supplier.update({
       outstandingBalance: parseFloat(supplier.outstandingBalance) + totalAmount,
       totalOrders: supplier.totalOrders + 1
@@ -157,12 +151,11 @@ exports.createPurchaseOrder = async (req, res) => {
   }
 };
 
-// @desc  Update PO status
 exports.updatePurchaseOrderStatus = async (req, res) => {
   try {
-    const po = await PurchaseOrder.findByPk(req.params.id, {
-      include: [Supplier]
-    });
+    const where = { id: req.params.id };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const po = await PurchaseOrder.findOne({ where, include: [Supplier] });
     if (!po) return res.status(404).json({ message: 'Purchase order not found' });
 
     const { status } = req.body;
@@ -171,7 +164,7 @@ exports.updatePurchaseOrderStatus = async (req, res) => {
       sent:     ['partial', 'received', 'cancelled'],
       partial:  ['received', 'cancelled'],
       received: [],
-      cancelled: []
+      cancelled:[]
     };
 
     if (!validTransitions[po.status].includes(status)) {
@@ -180,10 +173,12 @@ exports.updatePurchaseOrderStatus = async (req, res) => {
       });
     }
 
-    // If received, clear outstanding balance for this PO
     if (status === 'received') {
       await po.Supplier.update({
-        outstandingBalance: Math.max(0, parseFloat(po.Supplier.outstandingBalance) - parseFloat(po.totalAmount))
+        outstandingBalance: Math.max(
+          0,
+          parseFloat(po.Supplier.outstandingBalance) - parseFloat(po.totalAmount)
+        )
       });
     }
 

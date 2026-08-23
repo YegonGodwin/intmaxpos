@@ -6,6 +6,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useAuthStore, ROLE_HOME, type UserRole } from '@/store/authStore'
+import { useTenantStore } from '@/store/tenantStore'
 import api from '@/lib/api'
 
 type Role = UserRole
@@ -29,8 +30,12 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading]       = useState(false)
   const [error, setError]               = useState('')
-  const navigate  = useNavigate()
-  const { login } = useAuthStore()
+  const navigate      = useNavigate()
+  const { login }     = useAuthStore()
+  const tenantConfig  = useTenantStore((s) => s.config)
+
+  const brandName = tenantConfig?.businessName || tenantConfig?.name || 'IntMax POS'
+  const logoSrc   = tenantConfig?.logoUrl || '/poslogo.png'
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -72,8 +77,8 @@ export default function LoginPage() {
         {/* Logo */}
         <div className="relative">
           <img
-            src="/poslogo.png"
-            alt="IntMax POS"
+            src={logoSrc}
+            alt={brandName}
             className="h-14 w-auto object-contain"
           />
         </div>
@@ -86,7 +91,9 @@ export default function LoginPage() {
               business <span className="text-[var(--sf-orange)]">smarter.</span>
             </h1>
             <p className="text-white/50 mt-4 text-base leading-relaxed">
-              A complete point-of-sale and inventory management platform built for modern retail.
+              {tenantConfig
+                ? `${brandName} — powered by IntMax POS`
+                : 'A complete point-of-sale and inventory management platform built for modern retail.'}
             </p>
           </div>
 
@@ -113,7 +120,7 @@ export default function LoginPage() {
 
         {/* Mobile logo */}
         <div className="lg:hidden mb-8">
-          <img src="/poslogo.png" alt="IntMax POS" className="h-12 w-auto object-contain mx-auto" />
+          <img src={logoSrc} alt={brandName} className="h-12 w-auto object-contain mx-auto" />
         </div>
 
         <div className="w-full max-w-sm">
@@ -121,7 +128,9 @@ export default function LoginPage() {
           {/* Heading */}
           <div className="mb-8">
             <h2 className="text-2xl font-black text-[var(--sf-text)]">Welcome back</h2>
-            <p className="text-gray-400 text-sm mt-1">Sign in to your account to continue</p>
+            <p className="text-gray-400 text-sm mt-1">
+              {tenantConfig ? `Sign in to ${brandName}` : 'Sign in to your account to continue'}
+            </p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">

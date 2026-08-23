@@ -38,7 +38,8 @@ exports.createSale = async (req, res) => {
       discountAmount: 0,
       taxRate: taxRate || 0,
       taxAmount: taxAmount || 0,
-      branchId: activeBranchId
+      branchId: activeBranchId,
+      tenantId: req.tenant?.id || null
     }, { transaction });
 
     for (const item of items) {
@@ -172,6 +173,9 @@ exports.getSales = async (req, res) => {
     if (status) where.status = status;
     if (userId) where.userId = userId;
     
+    // Scope to tenant
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+
     if (req.user.role !== 'admin') {
       if (!req.user.branchId) {
         return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });

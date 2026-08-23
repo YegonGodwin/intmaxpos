@@ -14,6 +14,10 @@ const Category = sequelize.define('Category', {
   },
   description: {
     type: DataTypes.TEXT
+  },
+  tenantId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

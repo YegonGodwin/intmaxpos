@@ -30,6 +30,10 @@ const Customer = sequelize.define('Customer', {
   isActive: {
     type: DataTypes.BOOLEAN,
     defaultValue: true
+  },
+  tenantId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

@@ -1,24 +1,62 @@
-const jwt = require('jsonwebtoken');
-const { User, Branch } = require('../models');
+const jwt     = require('jsonwebtoken');
+const { User, Branch, Tenant } = require('../models');
 
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: '30d'
-  });
+const generateToken = (id) =>
+  jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '30d' });
+
+// ─── Login ────────────────────────────────────────────────────────────────────
+exports.login = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    // Scope lookup to this tenant (req.tenant set by tenantMiddleware)
+    const whereClause = { email };
+    if (req.tenant) whereClause.tenantId = req.tenant.id;
+
+    const user = await User.findOne({
+      where: whereClause,
+      include: [{ model: Branch, required: false }]
+    });
+
+    if (!user || !(await user.comparePassword(password))) {
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    if (!user.isActive) {
+      return res.status(401).json({ message: 'Account is deactivated' });
+    }
+
+    res.json({
+      id:       user.id,
+      username: user.username,
+      email:    user.email,
+      role:     user.role,
+      branchId: user.branchId,
+      tenantId: user.tenantId,
+      Branch:   user.Branch,
+      token:    generateToken(user.id)
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 };
 
+// ─── Register (tenant-scoped) ─────────────────────────────────────────────────
 exports.register = async (req, res) => {
   try {
     const username = req.body.username.trim();
-    const email = req.body.email.trim().toLowerCase();
+    const email    = req.body.email.trim().toLowerCase();
     const { password, role, branchId } = req.body;
 
-    const emailExists = await User.findOne({ where: { email } });
+    // Scope uniqueness check to this tenant
+    const tenantId = req.tenant?.id || null;
+
+    const emailExists = await User.findOne({ where: { email, tenantId } });
     if (emailExists) {
       return res.status(400).json({ message: 'A user with this email already exists' });
     }
 
-    const usernameExists = await User.findOne({ where: { username } });
+    const usernameExists = await User.findOne({ where: { username, tenantId } });
     if (usernameExists) {
       return res.status(400).json({ message: 'A user with this username already exists' });
     }
@@ -28,7 +66,8 @@ exports.register = async (req, res) => {
       email,
       password,
       role,
-      branchId: branchId || null
+      branchId: branchId || null,
+      tenantId
     });
 
     const userWithBranch = await User.findByPk(user.id, {
@@ -36,46 +75,93 @@ exports.register = async (req, res) => {
     });
 
     res.status(201).json({
-      id: user.id,
+      id:       user.id,
       username: user.username,
-      email: user.email,
-      role: user.role,
+      email:    user.email,
+      role:     user.role,
       branchId: user.branchId,
-      Branch: userWithBranch.Branch,
-      token: generateToken(user.id)
+      tenantId: user.tenantId,
+      Branch:   userWithBranch.Branch,
+      token:    generateToken(user.id)
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-exports.login = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    const user = await User.findOne({
-      where: { email },
-      include: [{ model: Branch, required: false }]
-    });
-
-    if (user && (await user.comparePassword(password))) {
-      res.json({
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        branchId: user.branchId,
-        Branch: user.Branch,
-        token: generateToken(user.id)
-      });
-    } else {
-      res.status(401).json({ message: 'Invalid email or password' });
-    }
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
-
+// ─── Get current user ─────────────────────────────────────────────────────────
 exports.getMe = async (req, res) => {
   res.json(req.user);
+};
+
+// ─── Tenant config (public — no auth required) ───────────────────────────────
+// Used by the frontend on boot to load branding, currency, VAT, etc.
+exports.getTenantConfig = async (req, res) => {
+  if (!req.tenant) {
+    return res.status(404).json({ message: 'No tenant context found for this domain.' });
+  }
+
+  // Return only safe, public-facing config — never internal IDs to unauthenticated callers
+  res.json({
+    subdomain:     req.tenant.subdomain,
+    name:          req.tenant.name,
+    businessName:  req.tenant.businessName,
+    logoUrl:       req.tenant.logoUrl,
+    primaryColor:  req.tenant.primaryColor,
+    currency:      req.tenant.currency,
+    currencySymbol:req.tenant.currencySymbol,
+    vatRate:       parseFloat(req.tenant.vatRate),
+    vatEnabled:    req.tenant.vatEnabled,
+    receiptHeader: req.tenant.receiptHeader,
+    receiptFooter: req.tenant.receiptFooter,
+    phone:         req.tenant.phone,
+    email:         req.tenant.email,
+    address:       req.tenant.address,
+    taxPin:        req.tenant.taxPin,
+    plan:          req.tenant.plan,
+  });
+};
+
+// ─── Update tenant config (admin only, tenant-scoped) ────────────────────────
+exports.updateTenantConfig = async (req, res) => {
+  if (!req.tenant) {
+    return res.status(400).json({ message: 'No tenant context.' });
+  }
+
+  const allowed = [
+    'name', 'businessName', 'logoUrl', 'primaryColor',
+    'currency', 'currencySymbol', 'vatRate', 'vatEnabled',
+    'receiptHeader', 'receiptFooter',
+    'phone', 'email', 'address', 'taxPin'
+  ];
+
+  const updates = {};
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(req.body, key)) {
+      updates[key] = req.body[key];
+    }
+  }
+
+  await req.tenant.update(updates);
+
+  res.json({
+    message: 'Tenant configuration updated',
+    config: {
+      subdomain:     req.tenant.subdomain,
+      name:          req.tenant.name,
+      businessName:  req.tenant.businessName,
+      logoUrl:       req.tenant.logoUrl,
+      primaryColor:  req.tenant.primaryColor,
+      currency:      req.tenant.currency,
+      currencySymbol:req.tenant.currencySymbol,
+      vatRate:       parseFloat(req.tenant.vatRate),
+      vatEnabled:    req.tenant.vatEnabled,
+      receiptHeader: req.tenant.receiptHeader,
+      receiptFooter: req.tenant.receiptFooter,
+      phone:         req.tenant.phone,
+      email:         req.tenant.email,
+      address:       req.tenant.address,
+      taxPin:        req.tenant.taxPin,
+    }
+  });
 };

@@ -1,12 +1,19 @@
-const express = require('express');
-const router = express.Router();
-const { register, login, getMe } = require('../controllers/authController');
+const express  = require('express');
+const router   = express.Router();
+const { login, register, getMe, getTenantConfig, updateTenantConfig } = require('../controllers/authController');
 const { protect, authorize } = require('../middlewares/auth');
-const validate = require('../middlewares/validate');
-const { authSchemas } = require('../utils/validators');
 
-router.post('/register', protect, authorize('admin'), validate(authSchemas.register), register);
-router.post('/login', validate(authSchemas.login), login);
+// Public
+router.post('/login',    login);
+router.post('/register', register);
+
+// Public — frontend boots this on every page load to get branding/config
+router.get('/tenant-config', getTenantConfig);
+
+// Protected
 router.get('/me', protect, getMe);
+
+// Admin-only: update this tenant's config from the Settings page
+router.put('/tenant-config', protect, authorize('admin'), updateTenantConfig);
 
 module.exports = router;

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useNotificationStore } from '@/store/notificationStore'
+import { useTenantStore } from '@/store/tenantStore'
 import type { Branch } from '@/types'
 import api from '@/lib/api'
 
@@ -33,6 +34,7 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
   const { pathname } = useLocation()
   const { user, logout, activeBranchId, activeBranchName, setActiveBranch } = useAuthStore()
   const { notifications, fetchNotifications, markAsRead, markAllAsRead, unreadCount } = useNotificationStore()
+  const tenantConfig = useTenantStore((s) => s.config)
 
   const title = PAGE_TITLES[pathname] ?? 'IntMax POS'
   const badge = user ? ROLE_BADGE[user.role] : null
@@ -129,6 +131,14 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
         >
           <Menu size={20} />
         </button>
+        {/* Tenant logo (shown on mobile where sidebar is hidden) */}
+        {tenantConfig?.logoUrl && (
+          <img
+            src={tenantConfig.logoUrl}
+            alt={tenantConfig.name}
+            className="lg:hidden h-7 w-auto object-contain shrink-0"
+          />
+        )}
         <h1 className="text-[var(--sf-text)] font-semibold text-base truncate">{title}</h1>
       </div>
 

@@ -1,3 +1,39 @@
+// ─── Tenant (multi-tenancy) ───────────────────────────────────────────────────
+
+export interface TenantConfig {
+  subdomain:      string
+  name:           string
+  businessName:   string | null
+  logoUrl:        string | null
+  primaryColor:   string
+  currency:       string
+  currencySymbol: string
+  vatRate:        number
+  vatEnabled:     boolean
+  receiptHeader:  string | null
+  receiptFooter:  string | null
+  phone:          string | null
+  email:          string | null
+  address:        string | null
+  taxPin:         string | null
+  plan:           string
+}
+
+// Superadmin full tenant record
+export interface Tenant extends TenantConfig {
+  id:          string
+  isActive:    boolean
+  trialEndsAt: string | null
+  notes:       string | null
+  createdAt:   string
+  updatedAt:   string
+  _stats?: {
+    userCount:    number
+    branchCount:  number
+    productCount?: number
+  }
+}
+
 // ─── Core domain types matching backend models ────────────────────────────────
 
 export interface Category {

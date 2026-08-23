@@ -15,6 +15,7 @@ exports.getTransfers = async (req, res) => {
     const { status } = req.query;
     const where = {};
     if (status && status !== 'all') where.status = status;
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
 
     if (req.user.role !== 'admin' && req.user.Branch) {
       const branchName = req.user.Branch.name;
@@ -135,7 +136,8 @@ exports.createTransfer = async (req, res) => {
 
     const transfer = await StockTransfer.create({
       transferNumber, fromBranch: fromBranch || '', toBranch,
-      status: 'pending', requestedBy: req.user.id, notes
+      status: 'pending', requestedBy: req.user.id, notes,
+      tenantId: req.tenant?.id || null
     }, { transaction });
 
     for (const item of items) {

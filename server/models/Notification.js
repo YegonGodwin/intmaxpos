@@ -34,6 +34,10 @@ const Notification = sequelize.define('Notification', {
   actionLink: {
     type: DataTypes.STRING,
     allowNull: true
+  },
+  tenantId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

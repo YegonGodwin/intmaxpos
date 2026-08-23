@@ -1,9 +1,11 @@
 const { Category } = require('../models');
 
-// @desc  Get all categories
+// @desc  Get all categories (tenant-scoped)
 exports.getCategories = async (req, res) => {
   try {
-    const categories = await Category.findAll({ order: [['name', 'ASC']] });
+    const where = {};
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const categories = await Category.findAll({ where, order: [['name', 'ASC']] });
     res.json(categories);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -13,11 +15,15 @@ exports.getCategories = async (req, res) => {
 // @desc  Create category
 exports.createCategory = async (req, res) => {
   try {
+    const tenantId = req.tenant?.id || null;
     const { name, description } = req.body;
-    const exists = await Category.findOne({ where: { name } });
+
+    const where = { name };
+    if (tenantId) where.tenantId = tenantId;
+    const exists = await Category.findOne({ where });
     if (exists) return res.status(400).json({ message: 'Category already exists' });
 
-    const category = await Category.create({ name, description });
+    const category = await Category.create({ name, description, tenantId });
     res.status(201).json(category);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -27,7 +33,9 @@ exports.createCategory = async (req, res) => {
 // @desc  Update category
 exports.updateCategory = async (req, res) => {
   try {
-    const category = await Category.findByPk(req.params.id);
+    const where = { id: req.params.id };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const category = await Category.findOne({ where });
     if (!category) return res.status(404).json({ message: 'Category not found' });
 
     await category.update(req.body);
@@ -40,7 +48,9 @@ exports.updateCategory = async (req, res) => {
 // @desc  Delete category
 exports.deleteCategory = async (req, res) => {
   try {
-    const category = await Category.findByPk(req.params.id);
+    const where = { id: req.params.id };
+    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    const category = await Category.findOne({ where });
     if (!category) return res.status(404).json({ message: 'Category not found' });
 
     await category.destroy();

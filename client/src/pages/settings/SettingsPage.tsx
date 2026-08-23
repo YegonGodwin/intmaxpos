@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Branch } from '@/types'
+import { useTenantStore } from '@/store/tenantStore'
 import api from '@/lib/api'
 
 type Section = 'business' | 'users' | 'terminal' | 'security' | 'notifications'
@@ -116,8 +117,47 @@ function ToggleRow({ label, defaultChecked }: { label: string; defaultChecked: b
 
 // ─── Business Section ─────────────────────────────────────────────────────────
 function BusinessSection() {
-  const [saved, setSaved] = useState(false)
-  const save = () => { setSaved(true); setTimeout(() => setSaved(false), 2000) }
+  const tenantConfig  = useTenantStore((s) => s.config)
+  const setConfig     = useTenantStore((s) => s.setConfig)
+  const [saved, setSaved]   = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError]   = useState('')
+
+  const [form, setForm] = useState({
+    businessName:  tenantConfig?.businessName  || '',
+    phone:         tenantConfig?.phone         || '',
+    email:         tenantConfig?.email         || '',
+    taxPin:        tenantConfig?.taxPin        || '',
+    address:       tenantConfig?.address       || '',
+    receiptHeader: tenantConfig?.receiptHeader || '',
+    receiptFooter: tenantConfig?.receiptFooter || '',
+    vatRate:       tenantConfig ? String(Math.round(tenantConfig.vatRate * 100)) : '16',
+    currency:      tenantConfig?.currency      || 'KES',
+    primaryColor:  tenantConfig?.primaryColor  || '#f26722',
+  })
+
+  const save = async () => {
+    setSaving(true)
+    setError('')
+    try {
+      const { data } = await api.put('/auth/tenant-config', {
+        ...form,
+        vatRate: parseFloat(form.vatRate) / 100,
+      })
+      setConfig(data.config)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2500)
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not save settings'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const f = (key: keyof typeof form) => (
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      setForm(prev => ({ ...prev, [key]: e.target.value }))
+  )
 
   return (
     <div className="space-y-4">
@@ -125,34 +165,47 @@ function BusinessSection() {
         title="Business Profile"
         desc="Configure your store identity and receipt details"
         action={
-          <button onClick={save} className={cn('flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all', saved ? 'bg-green-500 text-white' : 'bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white')}>
-            {saved ? <Check size={15} /> : <Save size={15} />}
+          <button
+            onClick={save}
+            disabled={saving}
+            className={cn(
+              'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-60',
+              saved ? 'bg-green-500 text-white' : 'bg-[var(--sf-blue)] hover:bg-[#1a1e4a] text-white'
+            )}
+          >
+            {saving ? <Loader2 size={15} className="animate-spin" /> : saved ? <Check size={15} /> : <Save size={15} />}
             {saved ? 'Saved!' : 'Save Changes'}
           </button>
         }
       />
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</div>
+      )}
+
       <Card>
         <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Store Information</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Field label="Store Name">
-            <input type="text" defaultValue="IntMax Supermarket - Branch 01" className={inputCls} />
+          <Field label="Business Name">
+            <input type="text" value={form.businessName} onChange={f('businessName')} className={inputCls} />
           </Field>
           <Field label="Contact Number">
-            <input type="text" defaultValue="+254 712 345 678" className={inputCls} />
+            <input type="text" value={form.phone} onChange={f('phone')} className={inputCls} />
           </Field>
           <Field label="Email Address">
-            <input type="email" defaultValue="branch01@intmax.co.ke" className={inputCls} />
+            <input type="email" value={form.email} onChange={f('email')} className={inputCls} />
           </Field>
           <Field label="Tax Identification (PIN)">
-            <input type="text" defaultValue="A001234567Z" className={inputCls} />
+            <input type="text" value={form.taxPin} onChange={f('taxPin')} className={inputCls} />
           </Field>
           <div className="md:col-span-2">
             <Field label="Store Address">
-              <textarea defaultValue="Kenyatta Avenue, CBD, Nairobi, Kenya" rows={2} className={cn(inputCls, 'resize-none')} />
+              <textarea value={form.address} onChange={f('address')} rows={2} className={cn(inputCls, 'resize-none')} />
             </Field>
           </div>
         </div>
       </Card>
+
       <Card>
         <div className="flex items-center gap-2 mb-4">
           <Receipt size={15} className="text-[var(--sf-orange)]" />
@@ -160,19 +213,41 @@ function BusinessSection() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Field label="Receipt Header">
-            <input type="text" defaultValue="IntMax Supermarket" className={inputCls} />
+            <input type="text" value={form.receiptHeader} onChange={f('receiptHeader')} className={inputCls} />
           </Field>
           <Field label="Receipt Footer">
-            <input type="text" defaultValue="Asante kwa ununuzi wako!" className={inputCls} />
+            <input type="text" value={form.receiptFooter} onChange={f('receiptFooter')} className={inputCls} />
           </Field>
           <Field label="VAT Rate (%)">
-            <input type="number" defaultValue="16" className={inputCls} />
+            <input type="number" value={form.vatRate} onChange={f('vatRate')} min="0" max="100" step="0.1" className={inputCls} />
           </Field>
           <Field label="Currency">
-            <select defaultValue="KES" className={inputCls}>
+            <select value={form.currency} onChange={f('currency')} className={inputCls}>
               <option value="KES">KES — Kenyan Shilling (Ksh)</option>
-              <option value="USD">USD — US Dollar</option>
+              <option value="USD">USD — US Dollar ($)</option>
+              <option value="UGX">UGX — Ugandan Shilling</option>
+              <option value="TZS">TZS — Tanzanian Shilling</option>
+              <option value="NGN">NGN — Nigerian Naira (₦)</option>
+              <option value="GHS">GHS — Ghanaian Cedi (₵)</option>
+              <option value="ZAR">ZAR — South African Rand (R)</option>
             </select>
+          </Field>
+          <Field label="Brand Colour">
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={form.primaryColor}
+                onChange={f('primaryColor')}
+                className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer p-0.5"
+              />
+              <input
+                type="text"
+                value={form.primaryColor}
+                onChange={f('primaryColor')}
+                placeholder="#f26722"
+                className={cn(inputCls, 'flex-1')}
+              />
+            </div>
           </Field>
         </div>
       </Card>
