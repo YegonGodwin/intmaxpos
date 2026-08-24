@@ -14,6 +14,7 @@ const StockUnit           = require('./StockUnit');
 const ProductBranchStock  = require('./ProductBranchStock');
 const Notification        = require('./Notification');
 const Tenant              = require('./Tenant');
+const MpesaTransaction    = require('./MpesaTransaction');
 
 // ── Tenant → everything ───────────────────────────────────────────────────────
 Tenant.hasMany(User,          { foreignKey: 'tenantId', onDelete: 'CASCADE' });
@@ -46,6 +47,10 @@ StockTransfer.belongsTo(Tenant, { foreignKey: 'tenantId' });
 Tenant.hasMany(Notification,  { foreignKey: 'tenantId', onDelete: 'CASCADE' });
 Notification.belongsTo(Tenant, { foreignKey: 'tenantId' });
 
+// ── Tenant → M-Pesa transactions ─────────────────────────────────────────────
+Tenant.hasMany(MpesaTransaction, { foreignKey: 'tenantId', onDelete: 'CASCADE' });
+MpesaTransaction.belongsTo(Tenant, { foreignKey: 'tenantId' });
+
 // ── Product <-> Category (Many-to-One) ────────────────────────────────────────
 Category.hasMany(Product, { foreignKey: 'categoryId' });
 Product.belongsTo(Category, { foreignKey: 'categoryId' });
@@ -73,6 +78,10 @@ SaleItem.belongsTo(Sale, { foreignKey: 'saleId' });
 // ── Product <-> SaleItem ──────────────────────────────────────────────────────
 Product.hasMany(SaleItem, { foreignKey: 'productId' });
 SaleItem.belongsTo(Product, { foreignKey: 'productId' });
+
+// ── Sale <-> M-Pesa transactions (payment attempts per sale) ─────────────────
+Sale.hasMany(MpesaTransaction, { foreignKey: 'saleId', onDelete: 'SET NULL' });
+MpesaTransaction.belongsTo(Sale, { foreignKey: 'saleId' });
 
 // ── Supplier <-> PurchaseOrder ────────────────────────────────────────────────
 Supplier.hasMany(PurchaseOrder, { foreignKey: 'supplierId' });
@@ -113,6 +122,9 @@ StockUnit.belongsTo(Branch, { foreignKey: 'branchId', allowNull: true });
 Branch.hasMany(Sale,      { foreignKey: 'branchId', allowNull: true });
 Sale.belongsTo(Branch,    { foreignKey: 'branchId', allowNull: true });
 
+Branch.hasMany(MpesaTransaction, { foreignKey: 'branchId', allowNull: true });
+MpesaTransaction.belongsTo(Branch, { foreignKey: 'branchId', allowNull: true });
+
 // ── Notification <-> User ─────────────────────────────────────────────────────
 User.hasMany(Notification,   { foreignKey: 'userId',   onDelete: 'CASCADE' });
 Notification.belongsTo(User, { foreignKey: 'userId' });
@@ -140,5 +152,6 @@ module.exports = {
   ProductBranchStock,
   Notification,
   Tenant,
+  MpesaTransaction,
   sequelize
 };

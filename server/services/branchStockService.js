@@ -2,10 +2,14 @@ const { ProductBranchStock, Product, Branch } = require('../models');
 
 /**
  * Ensures that a ProductBranchStock record exists for a product in all active branches.
+ * Accepts an optional tenantId so branch lookups stay tenant-scoped.
  */
-async function ensureProductStockInitialized(productId, transaction = null) {
-  const branches = await Branch.findAll({ where: { status: 'active' }, transaction });
-  
+async function ensureProductStockInitialized(productId, { transaction = null, tenantId = null } = {}) {
+  const where = { status: 'active' };
+  if (tenantId) where.tenantId = tenantId;
+
+  const branches = await Branch.findAll({ where, transaction });
+
   for (const branch of branches) {
     await ProductBranchStock.findOrCreate({
       where: { productId, branchId: branch.id },

@@ -23,6 +23,7 @@ const productSchemas = {
     stockQuantity: Joi.number().integer().min(0),
     minStockLevel: Joi.number().integer().min(0),
     categoryId: Joi.string().uuid().allow('', null),
+    branchId: Joi.string().uuid().allow(null),
     unit: Joi.string(),
     description: Joi.string().allow(''),
     image: Joi.string().allow('', null)
@@ -36,6 +37,7 @@ const productSchemas = {
     stockQuantity: Joi.number().integer().min(0),
     minStockLevel: Joi.number().integer().min(0),
     categoryId: Joi.string().uuid().allow('', null),
+    branchId: Joi.string().uuid().allow(null),
     unit: Joi.string(),
     description: Joi.string().allow(''),
     image: Joi.string().allow('', null)
@@ -72,7 +74,7 @@ const customerSchemas = {
   update: Joi.object({
     name: Joi.string(),
     email: Joi.string().email().allow('', null),
-    phone: Joi.string().allow('', null)
+    phone: Joi.string()
   })
 };
 
@@ -114,11 +116,28 @@ const stockTransferSchemas = {
   })
 };
 
+const paymentSchemas = {
+  // STK Push request. When saleId is supplied the amount defaults to the
+  // sale's outstanding balance; standalone payments must state an amount.
+  stkPush: Joi.object({
+    saleId: Joi.string().uuid().allow(null),
+    amount: Joi.number().precision(2).positive().max(1_000_000).when('saleId', {
+      is: Joi.exist(),
+      then: Joi.optional(),
+      otherwise: Joi.required()
+    }),
+    phoneNumber: Joi.string().trim()
+      .pattern(/^[+0-9][0-9\s()+-]{8,19}$/)
+      .required()
+  })
+};
+
 module.exports = {
   authSchemas,
   productSchemas,
   saleSchemas,
   customerSchemas,
   supplierSchemas,
-  stockTransferSchemas
+  stockTransferSchemas,
+  paymentSchemas
 };

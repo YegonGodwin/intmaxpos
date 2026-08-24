@@ -1,6 +1,11 @@
 const { User, Branch } = require('../models');
 const { Op } = require('sequelize');
 
+// Superadmin accounts are system-level users: they must be invisible and
+// immutable to tenant-level admins/managers. Only a superadmin may manage them.
+const canAccessUser = (requester, target) =>
+  target.role !== 'superadmin' || requester.role === 'superadmin';
+
 // @desc  Get all users (scoped to tenant)
 exports.getUsers = async (req, res) => {
   try {
@@ -9,6 +14,9 @@ exports.getUsers = async (req, res) => {
     if (tenantId) where.tenantId = tenantId;
     if (req.user.role === 'manager') {
       where.role = { [Op.in]: ['cashier', 'manager'] };
+    } else if (req.user.role !== 'superadmin') {
+      // Hide superadmin accounts from tenant admins
+      where.role = { [Op.ne]: 'superadmin' };
     }
     const users = await User.findAll({
       where,
@@ -34,6 +42,11 @@ exports.getUser = async (req, res) => {
       include: [{ model: Branch, required: false }]
     });
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    // Never expose superadmin details to tenant admins (404 avoids leaking existence)
+    if (!canAccessUser(req.user, user)) {
+      return res.status(404).json({ message: 'User not found' });
+    }
     res.json(user);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -48,6 +61,12 @@ exports.updateUser = async (req, res) => {
     if (tenantId) where.tenantId = tenantId;
     const user = await User.findOne({ where });
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    // Superadmin accounts cannot be modified (deactivated, demoted, renamed, etc.)
+    // by tenant-level admins.
+    if (!canAccessUser(req.user, user)) {
+      return res.status(403).json({ message: 'Superadmin accounts cannot be modified' });
+    }
 
     if (req.user.id === user.id && req.body.isActive === false) {
       return res.status(400).json({ message: 'You cannot deactivate your own account' });
@@ -81,6 +100,11 @@ exports.resetPassword = async (req, res) => {
     const user = await User.findOne({ where });
     if (!user) return res.status(404).json({ message: 'User not found' });
 
+    // Prevent tenant admins from taking over a superadmin account
+    if (!canAccessUser(req.user, user)) {
+      return res.status(403).json({ message: 'Superadmin accounts cannot be modified' });
+    }
+
     const { password } = req.body;
     if (!password || password.length < 6) {
       return res.status(400).json({ message: 'Password must be at least 6 characters' });
@@ -101,6 +125,11 @@ exports.deleteUser = async (req, res) => {
     if (tenantId) where.tenantId = tenantId;
     const user = await User.findOne({ where });
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    // Superadmin accounts cannot be deactivated/deleted by tenant-level admins.
+    if (!canAccessUser(req.user, user)) {
+      return res.status(403).json({ message: 'Superadmin accounts cannot be deactivated' });
+    }
 
     if (req.user.id === user.id) {
       return res.status(400).json({ message: 'You cannot delete your own account' });

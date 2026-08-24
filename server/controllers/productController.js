@@ -221,7 +221,11 @@ exports.createProduct = async (req, res) => {
 
     const product = await Product.create({ ...payload, tenantId: req.tenant?.id || null });
 
-    // Only create a branch stock record if there is actual stock to assign.
+    // Register the product in EVERY active branch with zero stock so it shows up
+    // in each branch's inventory list immediately (POS still hides out-of-stock items).
+    await ensureProductStockInitialized(product.id, { tenantId: req.tenant?.id || null });
+
+    // Assign the entered opening stock to the target branch.
     // Non-admins are locked to their own branch; admins can specify a branchId.
     if (payload.stockQuantity > 0) {
       let targetBranchId = req.user.role !== 'admin' ? req.user.branchId : (req.body.branchId || null);
@@ -234,8 +238,6 @@ exports.createProduct = async (req, res) => {
         await adjustBranchStock(product.id, targetBranchId, payload.stockQuantity);
       }
     }
-    // If stockQuantity is 0, no ProductBranchStock record is created — the product
-    // will not appear in any branch's product list until stock is assigned via transfer.
 
     res.status(201).json(product);
   } catch (error) {
@@ -278,6 +280,10 @@ exports.updateProduct = async (req, res) => {
     }
 
     await product.update(payload);
+
+    // Make sure the product is registered in every active branch before adjusting
+    // stock, so it remains visible across branches (heals older unassigned products).
+    await ensureProductStockInitialized(product.id, { tenantId: req.tenant?.id || null });
 
     // If stock quantity was manually changed, adjust the stock in the specific branch.
     // Non-admins are locked to their own branch.
