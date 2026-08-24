@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   Search, Plus, Edit2, Trash2, AlertTriangle,
   Archive, Layers, DollarSign, X, Check, Package, Loader2, Barcode, Printer,
+  UploadCloud
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { code39Svg, generateInternalBarcode, normalizeBarcode, formatBarcodeDisplay } from '@/lib/barcode'
@@ -54,6 +55,7 @@ export default function ProductsPage() {
   const [form, setForm]               = useState<FormState>(EMPTY_FORM)
   const [errors, setErrors]           = useState<Partial<FormState>>({})
   const [saving, setSaving]           = useState(false)
+  const [uploadingImage, setUploadingImage] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkModal, setBulkModal]     = useState(false)
   const [bulkOverwrite, setBulkOverwrite] = useState(false)
@@ -224,8 +226,8 @@ export default function ProductsPage() {
     setErrors(e => ({ ...e, [k]: undefined }))
   }
 
-  // ─── Product Image Handlers ──────────────────────────────────────────────────
-  const compressImageFile = (file: File, maxWidth = 800, maxHeight = 800, quality = 0.8): Promise<string> => {
+  // ─── Product Image Handlers (Cloudinary WebP Processing) ──────────────────────
+  const compressImageFile = (file: File, maxWidth = 800, maxHeight = 800, quality = 0.85): Promise<string> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader()
       reader.onerror = () => reject(new Error('Failed to read file'))
@@ -254,6 +256,15 @@ export default function ProductsPage() {
             return resolve(event.target?.result as string)
           }
           ctx.drawImage(img, 0, 0, width, height)
+          // Use image/webp if supported by canvas or fallback to jpeg
+          try {
+            const webpUrl = canvas.toDataURL('image/webp', quality)
+            if (webpUrl.startsWith('data:image/webp')) {
+              return resolve(webpUrl)
+            }
+          } catch {
+            // ignore fallback
+          }
           const dataUrl = canvas.toDataURL('image/jpeg', quality)
           resolve(dataUrl)
         }
@@ -265,8 +276,8 @@ export default function ProductsPage() {
 
   const generateEmojiAvatar = (emoji: string) => {
     const canvas = document.createElement('canvas')
-    canvas.width = 200
-    canvas.height = 200
+    canvas.width = 250
+    canvas.height = 250
     const ctx = canvas.getContext('2d')
     if (!ctx) return ''
 
@@ -279,40 +290,91 @@ export default function ProductsPage() {
     ]
     const idx = emoji.charCodeAt(0) % gradients.length
     const grad = gradients[idx]
-    const g = ctx.createLinearGradient(0, 0, 200, 200)
+    const g = ctx.createLinearGradient(0, 0, 250, 250)
     g.addColorStop(0, grad[0])
     g.addColorStop(1, grad[1])
     ctx.fillStyle = g
-    ctx.fillRect(0, 0, 200, 200)
+    ctx.fillRect(0, 0, 250, 250)
 
-    ctx.font = '96px sans-serif'
+    ctx.font = '120px sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(emoji, 100, 100)
+    ctx.fillText(emoji, 125, 125)
 
+    try {
+      const webpUrl = canvas.toDataURL('image/webp', 0.9)
+      if (webpUrl.startsWith('data:image/webp')) return webpUrl
+    } catch {
+      // fallback
+    }
     return canvas.toDataURL('image/png')
   }
 
-  const handleSelectPreset = (emoji: string) => {
-    const dataUrl = generateEmojiAvatar(emoji)
-    if (dataUrl) setField('image', dataUrl)
-  }
-
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+  const uploadImageFile = async (file: File) => {
+    setUploadingImage(true)
+    setErrors(e => ({ ...e, image: undefined }))
 
     try {
-      const compressedDataUrl = await compressImageFile(file)
-      setField('image', compressedDataUrl)
-    } catch (err) {
-      console.error('Image compression failed:', err)
-      const reader = new FileReader()
-      reader.onload = (event) => {
-        const dataUrl = event.target?.result as string
+      const formData = new FormData()
+      formData.append('image', file)
+
+      const { data } = await api.post('/upload/image', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+
+      if (data?.secure_url) {
+        setField('image', data.secure_url)
+      } else {
+        // Fallback to local compressed data URI
+        const compressed = await compressImageFile(file)
+        setField('image', compressed)
+      }
+    } catch (err: unknown) {
+      console.warn('Direct Cloudinary upload failed, falling back to optimized local compression:', err)
+      try {
+        const compressed = await compressImageFile(file)
+        setField('image', compressed)
+      } catch (compErr) {
+        console.error('Local image compression failed:', compErr)
+        setErrors(e => ({ ...e, image: 'Failed to process image. Please try another file.' }))
+      }
+    } finally {
+      setUploadingImage(false)
+    }
+  }
+
+  const handleSelectPreset = async (emoji: string) => {
+    const dataUrl = generateEmojiAvatar(emoji)
+    if (!dataUrl) return
+
+    setUploadingImage(true)
+    try {
+      const { data } = await api.post('/upload/image', { image: dataUrl })
+      if (data?.secure_url) {
+        setField('image', data.secure_url)
+      } else {
         setField('image', dataUrl)
       }
-      reader.readAsDataURL(file)
+    } catch (err) {
+      console.warn('Cloudinary preset upload notice:', err)
+      setField('image', dataUrl)
+    } finally {
+      setUploadingImage(false)
+    }
+  }
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    uploadImageFile(file)
+  }
+
+  const handleDropImage = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const file = e.dataTransfer.files?.[0]
+    if (file && file.type.startsWith('image/')) {
+      uploadImageFile(file)
     }
   }
 
@@ -832,19 +894,39 @@ export default function ProductsPage() {
               {/* Product Image Section */}
               <div className="flex gap-4 items-center bg-gray-50/55 p-3.5 rounded-xl border border-gray-100">
                 <div className="flex flex-col gap-1 shrink-0">
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Product Image</label>
-                  <label className="w-20 h-20 rounded-xl border-2 border-dashed border-gray-200 hover:border-[var(--sf-orange)] bg-white flex flex-col items-center justify-center cursor-pointer transition relative overflow-hidden group shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Product Image</label>
+                    {form.image && (form.image.includes('.webp') || form.image.includes('cloudinary')) && (
+                      <span className="text-[8px] font-bold bg-green-50 text-green-700 px-1.5 py-0.5 rounded-md border border-green-200/50 uppercase">
+                        WebP
+                      </span>
+                    )}
+                  </div>
+                  <label
+                    onDragOver={e => e.preventDefault()}
+                    onDrop={handleDropImage}
+                    className={cn(
+                      "w-20 h-20 rounded-xl border-2 border-dashed border-gray-200 hover:border-[var(--sf-orange)] bg-white flex flex-col items-center justify-center cursor-pointer transition relative overflow-hidden group shadow-sm",
+                      uploadingImage && "pointer-events-none border-[var(--sf-orange)] bg-orange-50/20"
+                    )}
+                  >
                     <input
                       type="file"
                       accept="image/*"
                       className="hidden"
                       onChange={handleImageUpload}
+                      disabled={uploadingImage}
                     />
-                    {form.image ? (
+                    {uploadingImage ? (
+                      <div className="flex flex-col items-center justify-center text-[var(--sf-orange)] gap-1">
+                        <Loader2 size={16} className="animate-spin" />
+                        <span className="text-[7.5px] font-bold">Optimizing...</span>
+                      </div>
+                    ) : form.image ? (
                       <>
                         <img src={form.image} alt="Preview" className="w-full h-full object-cover" />
                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                          <Plus size={14} className="text-white" />
+                          <UploadCloud size={14} className="text-white" />
                         </div>
                         <button
                           type="button"
@@ -853,16 +935,17 @@ export default function ProductsPage() {
                             e.stopPropagation()
                             setField('image', '')
                           }}
-                          className="absolute top-1 right-1 w-4.5 h-4.5 bg-red-500 text-white rounded-full flex items-center justify-center shadow hover:bg-red-600 transition"
+                          className="absolute top-1 right-1 w-4.5 h-4.5 bg-red-500 text-white rounded-full flex items-center justify-center shadow hover:bg-red-600 transition z-10"
                           title="Remove image"
                         >
                           <X size={8} />
                         </button>
                       </>
                     ) : (
-                      <div className="flex flex-col items-center justify-center text-gray-400 gap-0.5 text-center">
-                        <Plus size={14} className="text-gray-300" />
-                        <span className="text-[8px] font-bold">Select File</span>
+                      <div className="flex flex-col items-center justify-center text-gray-400 gap-0.5 text-center p-1">
+                        <UploadCloud size={14} className="text-gray-400 group-hover:text-[var(--sf-orange)] transition-colors" />
+                        <span className="text-[8px] font-bold">Upload / Drop</span>
+                        <span className="text-[6.5px] text-gray-400">WebP Cloud</span>
                       </div>
                     )}
                   </label>
@@ -883,7 +966,8 @@ export default function ProductsPage() {
                         key={p.label}
                         type="button"
                         onClick={() => handleSelectPreset(p.emoji)}
-                        className="flex flex-col items-center justify-center py-1 px-0.5 rounded-lg border border-gray-100 hover:border-[var(--sf-orange)] hover:bg-white transition bg-gray-50 shadow-xs cursor-pointer"
+                        disabled={uploadingImage}
+                        className="flex flex-col items-center justify-center py-1 px-0.5 rounded-lg border border-gray-100 hover:border-[var(--sf-orange)] hover:bg-white transition bg-gray-50 shadow-xs cursor-pointer disabled:opacity-50"
                         title={p.label}
                       >
                         <span className="text-sm leading-none">{p.emoji}</span>

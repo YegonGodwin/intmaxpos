@@ -20,6 +20,7 @@ const reportRoutes        = require('./routes/reportRoutes');
 const receiptRoutes       = require('./routes/receiptRoutes');
 const notificationRoutes  = require('./routes/notificationRoutes');
 const tenantRoutes        = require('./routes/tenantRoutes');
+const uploadRoutes        = require('./routes/uploadRoutes');
 
 const app = express();
 
@@ -72,6 +73,7 @@ app.use('/api/stock-transfers', stockTransferRoutes);
 app.use('/api/reports',         reportRoutes);
 app.use('/api/receipts',        receiptRoutes);
 app.use('/api/notifications',   notificationRoutes);
+app.use('/api/upload',          uploadRoutes);
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/', (req, res) => {

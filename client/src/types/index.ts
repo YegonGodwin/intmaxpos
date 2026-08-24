@@ -149,7 +149,7 @@ export interface BranchStaff {
   id: string
   username: string
   email: string
-  role: 'admin' | 'manager' | 'cashier'
+  role: 'superadmin' | 'admin' | 'manager' | 'cashier'
   branchId: string | null
   isActive: boolean
   createdAt: string
@@ -229,7 +229,7 @@ export interface User {
   id: string
   username: string
   email: string
-  role: 'admin' | 'manager' | 'cashier'
+  role: 'superadmin' | 'admin' | 'manager' | 'cashier'
   isActive: boolean
   createdAt: string
 }

@@ -11,13 +11,14 @@ import api from '@/lib/api'
 
 type Section = 'business' | 'users' | 'terminal' | 'security' | 'notifications'
 
-type Role = 'admin' | 'manager' | 'cashier'
+type Role = 'superadmin' | 'admin' | 'manager' | 'cashier'
 interface StaffUser { id: string; username: string; email: string; role: Role; isActive: boolean; branchId?: string; Branch?: { id: string; name: string } }
 
 const ROLE_COLORS: Record<Role, string> = {
-  admin:   'bg-purple-50 text-purple-700',
-  manager: 'bg-blue-50   text-blue-700',
-  cashier: 'bg-gray-100  text-gray-600',
+  superadmin: 'bg-red-50    text-red-700',
+  admin:      'bg-purple-50 text-purple-700',
+  manager:    'bg-blue-50   text-blue-700',
+  cashier:    'bg-gray-100  text-gray-600',
 }
 
 const inputCls = 'w-full px-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 outline-none transition'
@@ -373,6 +374,7 @@ function UsersSection() {
             </Field>
             <Field label="Role">
               <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value as Role }))} className={inputCls}>
+                <option value="superadmin">Super Admin</option>
                 <option value="admin">Admin</option>
                 <option value="manager">Manager</option>
                 <option value="cashier">Cashier</option>

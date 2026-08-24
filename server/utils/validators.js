@@ -25,7 +25,7 @@ const productSchemas = {
     categoryId: Joi.string().uuid().allow('', null),
     unit: Joi.string(),
     description: Joi.string().allow(''),
-    image: Joi.string().uri().allow('', null)
+    image: Joi.string().allow('', null)
   }),
   update: Joi.object({
     name: Joi.string(),
@@ -38,7 +38,7 @@ const productSchemas = {
     categoryId: Joi.string().uuid().allow('', null),
     unit: Joi.string(),
     description: Joi.string().allow(''),
-    image: Joi.string().uri().allow('', null)
+    image: Joi.string().allow('', null)
   })
 };
 

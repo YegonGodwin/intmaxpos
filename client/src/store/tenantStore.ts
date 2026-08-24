@@ -92,9 +92,10 @@ function applyBranding(config: TenantConfig) {
 
 /** Resolves the current subdomain from window.location (for dev header injection) */
 export function getCurrentSubdomain(): string | null {
-  const host  = window.location.hostname  // e.g. "esna.intmax.com" or "localhost"
+  const host  = window.location.hostname  // e.g. "esna.intmax.com", "esna.localhost", or "localhost"
   const parts = host.split('.')
   if (parts.length >= 3 && parts[0] !== 'www') return parts[0]
+  if (parts.length === 2 && host.endsWith('.localhost') && parts[0] !== 'www') return parts[0]
   // Dev: read from localStorage override
   return localStorage.getItem('__tenant') || null
 }

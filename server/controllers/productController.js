@@ -1,7 +1,12 @@
-const { Product, Category, StockUnit, ProductBranchStock, Branch } = require('../models');
+const { Product, Category, StockUnit, ProductBranchStock, Branch, sequelize } = require('../models');
 const { Op } = require('sequelize');
-const sequelize = require('../config/database');
 const { ensureProductStockInitialized, syncGlobalStock, adjustBranchStock } = require('../services/branchStockService');
+const {
+  uploadBase64ToCloudinary,
+  deleteImageFromCloudinary,
+  extractPublicIdFromUrl,
+  isCloudinaryConfigured
+} = require('../services/cloudinaryService');
 
 const normalizeBarcode = (barcode) => {
   if (barcode === undefined) return undefined;
@@ -202,6 +207,18 @@ exports.createProduct = async (req, res) => {
       return res.status(400).json({ message: 'A product with this barcode already exists' });
     }
 
+    // If a base64 image data-URI is provided, upload & convert to WebP on Cloudinary
+    if (payload.image && payload.image.startsWith('data:image/') && isCloudinaryConfigured()) {
+      try {
+        const uploadResult = await uploadBase64ToCloudinary(payload.image, {
+          tenantId: req.tenant?.id || null
+        });
+        payload.image = uploadResult.secure_url;
+      } catch (uploadErr) {
+        console.warn('Cloudinary upload during product creation failed, falling back:', uploadErr.message);
+      }
+    }
+
     const product = await Product.create({ ...payload, tenantId: req.tenant?.id || null });
 
     // Only create a branch stock record if there is actual stock to assign.
@@ -237,6 +254,27 @@ exports.updateProduct = async (req, res) => {
     const barcodeOwner = await findBarcodeOwner(payload.barcode, product.id);
     if (barcodeOwner) {
       return res.status(400).json({ message: 'A product with this barcode already exists' });
+    }
+
+    // If an updated base64 image data-URI is provided, upload & convert to WebP on Cloudinary
+    if (payload.image && payload.image.startsWith('data:image/') && isCloudinaryConfigured()) {
+      try {
+        const uploadResult = await uploadBase64ToCloudinary(payload.image, {
+          tenantId: req.tenant?.id || null
+        });
+        
+        // Clean up old Cloudinary asset if previously stored on Cloudinary
+        if (product.image && product.image !== uploadResult.secure_url) {
+          const oldPublicId = extractPublicIdFromUrl(product.image);
+          if (oldPublicId) {
+            deleteImageFromCloudinary(oldPublicId).catch(() => {});
+          }
+        }
+
+        payload.image = uploadResult.secure_url;
+      } catch (uploadErr) {
+        console.warn('Cloudinary upload during product update failed:', uploadErr.message);
+      }
     }
 
     await product.update(payload);
