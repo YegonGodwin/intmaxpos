@@ -23,14 +23,23 @@ exports.uploadImage = async (req, res) => {
     let result;
 
     if (req.file) {
-      // Direct file upload via multipart/form-data
+      // Direct file upload via multipart/form-data.
+      // Cloudinary converts ANY source format (jpeg/png/gif/avif/...) to .webp.
       result = await uploadBufferToCloudinary(req.file.buffer, {
         tenantId,
         folder: req.body.folder || undefined
       });
-    } else if (req.body.image) {
+    } else if (typeof req.body.image === 'string' && req.body.image.trim()) {
       // Base64 data-URI or remote image URL
-      result = await uploadBase64ToCloudinary(req.body.image, {
+      const source = req.body.image.trim();
+
+      // Boundary validation: reject non-image data URIs (e.g. data:text/html)
+      // with a 400 before the request ever reaches Cloudinary.
+      if (/^data:/i.test(source) && !/^data:image\//i.test(source)) {
+        return res.status(400).json({ message: 'Only image data URIs (data:image/*) are accepted.' });
+      }
+
+      result = await uploadBase64ToCloudinary(source, {
         tenantId,
         folder: req.body.folder || undefined
       });
@@ -43,7 +52,7 @@ exports.uploadImage = async (req, res) => {
       url: result.secure_url,
       secure_url: result.secure_url,
       public_id: result.public_id,
-      format: result.format,
+      format: result.format, // always 'webp'
       width: result.width,
       height: result.height,
       bytes: result.bytes

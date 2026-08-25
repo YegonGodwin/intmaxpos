@@ -13,6 +13,12 @@ import { useAuthStore } from '@/store/authStore'
 const LOW_STOCK_THRESHOLD = 10
 const MAX_STOCK_DISPLAY   = 60
 
+// Mirrors the server's multer limit (10MB). Files larger than this are shrunk
+// to a WebP data URI on the client BEFORE being sent, so the upload still flows
+// through Cloudinary (which enforces the final .webp) instead of bouncing off
+// a 413 and degrading to a local fallback image.
+const MAX_CLOUDINARY_UPLOAD_BYTES = 10 * 1024 * 1024
+
 type StockStatus = 'in-stock' | 'low-stock' | 'out-of-stock'
 
 function getStockStatus(stock: number): StockStatus {
@@ -61,8 +67,8 @@ export default function ProductsPage() {
   const [bulkOverwrite, setBulkOverwrite] = useState(false)
   const [bulkLoading, setBulkLoading] = useState(false)
   const [categoryModal, setCategoryModal] = useState(false)
-  const [newCatName, setNewCatName] = useState('')
-  const [addingCat, setAddingCat] = useState(false)
+  const [newCatName, setNewCatName]   = useState('')
+  const [addingCat, setAddingCat]     = useState(false)
   const [bulkDeleteModal, setBulkDeleteModal] = useState(false)
 
   // Fetch active branches on mount
@@ -226,7 +232,29 @@ export default function ProductsPage() {
     setErrors(e => ({ ...e, [k]: undefined }))
   }
 
-  // ─── Product Image Handlers (Cloudinary WebP Processing) ──────────────────────
+  // ─── Product Image Handlers (everything lands on Cloudinary as .webp) ────────
+  //
+  // Strategy (defense in depth for the ".webp final format" guarantee):
+  //   1. Preferred: send the ORIGINAL file bytes to POST /api/upload/image —
+  //      the server re-encodes any source format to WebP on Cloudinary.
+  //   2. Oversized (>10MB) or oddly-typed files are first shrunk to a WebP data
+  //      URI locally so they still reach Cloudinary instead of failing.
+  //   3. If the direct upload fails, retry ONCE through Cloudinary using the
+  //      compressed WebP data URI (smaller JSON payload).
+  //   4. Only when Cloudinary is completely unreachable do we keep the locally
+  //      compressed image as a last resort.
+
+  /** True when the server confirmed a WebP asset came back. */
+  const isWebpResult = (data: { secure_url?: string; format?: string } | null | undefined): boolean =>
+    Boolean(data?.secure_url) &&
+    (data?.format === 'webp' || String(data?.secure_url).toLowerCase().endsWith('.webp'))
+
+  /** POST a data URI (JSON body) to the server; Cloudinary normalizes it to .webp. */
+  const uploadDataUriToCloudinary = async (dataUri: string): Promise<{ secure_url?: string; format?: string }> => {
+    const { data } = await api.post('/upload/image', { image: dataUri })
+    return data
+  }
+
   const compressImageFile = (file: File, maxWidth = 800, maxHeight = 800, quality = 0.85): Promise<string> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader()
@@ -315,29 +343,54 @@ export default function ProductsPage() {
     setErrors(e => ({ ...e, image: undefined }))
 
     try {
-      const formData = new FormData()
-      formData.append('image', file)
+      // Oversized or non-standard files are pre-shrunk to a WebP data URI so the
+      // request still goes through Cloudinary rather than tripping multer's limit.
+      const needsPreShrink = !file.type.startsWith('image/') || file.size > MAX_CLOUDINARY_UPLOAD_BYTES
 
-      const { data } = await api.post('/upload/image', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      })
+      // Path 1: direct multipart upload of the original bytes (best quality).
+      if (!needsPreShrink) {
+        try {
+          const formData = new FormData()
+          formData.append('image', file)
 
-      if (data?.secure_url) {
-        setField('image', data.secure_url)
-      } else {
-        // Fallback to local compressed data URI
-        const compressed = await compressImageFile(file)
-        setField('image', compressed)
+          const { data } = await api.post('/upload/image', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          })
+
+          if (data?.secure_url) {
+            if (!isWebpResult(data)) {
+              console.warn('Cloudinary returned a non-WebP asset:', data.format, data.secure_url)
+            }
+            setField('image', data.secure_url)
+            return
+          }
+        } catch (err) {
+          console.warn('Direct Cloudinary upload failed, retrying via optimized WebP data URI:', err)
+        }
       }
-    } catch (err: unknown) {
-      console.warn('Direct Cloudinary upload failed, falling back to optimized local compression:', err)
+
+      // Path 2: retry through Cloudinary with a much smaller WebP payload.
+      // This keeps Cloudinary as the source of truth (and the .webp guarantee).
       try {
-        const compressed = await compressImageFile(file)
-        setField('image', compressed)
-      } catch (compErr) {
-        console.error('Local image compression failed:', compErr)
-        setErrors(e => ({ ...e, image: 'Failed to process image. Please try another file.' }))
+        const compressedDataUri = await compressImageFile(file)
+        const data = await uploadDataUriToCloudinary(compressedDataUri)
+        if (data?.secure_url) {
+          if (!isWebpResult(data)) {
+            console.warn('Cloudinary returned a non-WebP asset:', data.format, data.secure_url)
+          }
+          setField('image', data.secure_url)
+          return
+        }
+      } catch (retryErr) {
+        console.warn('Cloudinary data-URI retry failed:', retryErr)
       }
+
+      // Path 3 (last resort only — server unreachable): keep optimized local copy.
+      const localFallback = await compressImageFile(file)
+      setField('image', localFallback)
+    } catch (err: unknown) {
+      console.error('Local image processing failed:', err)
+      setErrors(e => ({ ...e, image: 'Failed to process image. Please try another file.' }))
     } finally {
       setUploadingImage(false)
     }
@@ -349,7 +402,7 @@ export default function ProductsPage() {
 
     setUploadingImage(true)
     try {
-      const { data } = await api.post('/upload/image', { image: dataUrl })
+      const data = await uploadDataUriToCloudinary(dataUrl)
       if (data?.secure_url) {
         setField('image', data.secure_url)
       } else {
@@ -615,7 +668,7 @@ export default function ProductsPage() {
       setSelectedIds(new Set())
       setBulkDeleteModal(false)
     } catch (err) {
-      console.error('Failed bulk deletion:', err)
+      console.error(err)
     } finally {
       setSaving(false)
     }

@@ -760,6 +760,8 @@ export default function PosPage() {
           vatEnabled={vatEnabled}
           vatAmount={tax()}
           customerId={selectedCustomer?.id}
+          customerName={selectedCustomer?.name}
+          customerPhone={selectedCustomer?.phone}
           onClose={() => setShowPayment(false)}
           onComplete={handlePaymentComplete}
         />

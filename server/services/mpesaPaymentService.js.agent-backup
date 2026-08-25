@@ -23,7 +23,7 @@ function mapResultCode(resultCode) {
 }
 
 /** Flattens CallbackMetadata.Item[] into a plain object keyed by Name. */
-function extractMetadata(stkCallback) {
+function extractCallbackMetadata(stkCallback) {
   const items = stkCallback?.CallbackMetadata?.Item;
   if (!Array.isArray(items)) return {};
   const meta = {};
@@ -64,18 +64,6 @@ function parseCallbackBody(body) {
     resultDesc: 'Payment request timed out before completion.',
     metadata: {}
   };
-}
-
-function extractCallbackMetadata(stkCallback) {
-  const items = stkCallback?.CallbackMetadata?.Item;
-  if (!Array.isArray(items)) return {};
-  const meta = {};
-  for (const item of items) {
-    if (item && item.Name && Object.prototype.hasOwnProperty.call(item, 'Value')) {
-      meta[item.Name] = item.Value;
-    }
-  }
-  return meta;
 }
 
 // ── Sale settlement ───────────────────────────────────────────────────────────
@@ -146,19 +134,49 @@ async function startStkPush({ sale = null, amount, phoneNumber, context = {} }) 
       callbackUrl
     });
 
+    // Daraja reports business-level rejections (invalid MSISDN for the
+    // shortcode, unregistered caller, wrong passkey…) with HTTP 200 but
+    // ResponseCode !== '0'. No prompt ever reaches the phone in that case,
+    // so fail fast here instead of leaving the row pending forever while
+    // the cashier waits on a prompt that will never arrive.
+    const responseCode = String(response.ResponseCode ?? response.responseCode ?? '0');
+    if (responseCode !== '0') {
+      const reason = String(
+        response.errorMessage ||
+        response.CustomerMessage ||
+        response.ResponseDescription ||
+        'M-Pesa rejected the push request.'
+      ).slice(0, 255);
+
+      await transaction.update({
+        status: 'failed',
+        merchantRequestId: response.MerchantRequestID || null,
+        checkoutRequestId: response.CheckoutRequestID || null,
+        resultCode: Number.isFinite(Number(response.ErrorCode)) ? Number(response.ErrorCode) : null,
+        resultDesc: reason
+      });
+
+      const err = new Error(reason);
+      err.status = 502;
+      throw err;
+    }
+
     await transaction.update({
       merchantRequestId: response.MerchantRequestID || null,
       checkoutRequestId: response.CheckoutRequestID || null,
-      resultDesc: response.ResponseDescription || null
+      resultDesc: response.CustomerMessage || response.ResponseDescription || null
     });
 
     return transaction;
   } catch (error) {
-    // Persist the failure so the audit trail is complete even when Daraja is down
-    await transaction.update({
-      status: 'failed',
-      resultDesc: String(error.message || 'STK push failed').slice(0, 255)
-    });
+    // Persist the failure so the audit trail is complete even when Daraja is
+    // down — but skip when the ResponseCode guard above already finalised it.
+    if (transaction.status === 'pending') {
+      await transaction.update({
+        status: 'failed',
+        resultDesc: String(error.message || 'STK push failed').slice(0, 255)
+      });
+    }
     throw error;
   }
 }
@@ -236,37 +254,35 @@ async function requeryTransaction(transaction) {
 
   const status = mapResultCode(response.ResultCode);
 
-  if (transaction.status === 'pending' && status !== 'success') {
-    await transaction.update({
-      status,
-      resultCode: Number(response.ResultCode),
-      resultDesc: String(response.ResultDesc || '').slice(0, 255),
-      completedAt: new Date()
-    });
+  if (transaction.status !== 'pending' || status !== 'success') {
+    if (transaction.status === 'pending') {
+      await transaction.update({
+        status,
+        resultCode: Number(response.ResultCode),
+        resultDesc: String(response.ResultDesc || '').slice(0, 255),
+        completedAt: new Date()
+      });
+    }
     return { transaction, pending: false };
   }
 
-  if (transaction.status === 'pending' && status === 'success') {
-    // Success arrived but the callback was lost — settle from stored data.
-    return sequelize.transaction(async (dbTx) => {
-      const locked = await MpesaTransaction.findByPk(transaction.id, {
-        transaction: dbTx,
-        lock: dbTx.LOCK.UPDATE
-      });
-      if (locked.status === 'pending') {
-        await locked.update({
-          status: 'success',
-          resultCode: Number(response.ResultCode),
-          resultDesc: String(response.ResultDesc || '').slice(0, 255),
-          completedAt: new Date()
-        }, { transaction: dbTx });
-        await settleSaleFromTransaction(locked, locked.amount, dbTx);
-      }
-      return { transaction: locked, pending: false };
+  // Success arrived but the callback was lost — settle from stored data.
+  return sequelize.transaction(async (dbTx) => {
+    const locked = await MpesaTransaction.findByPk(transaction.id, {
+      transaction: dbTx,
+      lock: dbTx.LOCK.UPDATE
     });
-  }
-
-  return { transaction, pending: false };
+    if (locked.status === 'pending') {
+      await locked.update({
+        status: 'success',
+        resultCode: Number(response.ResultCode),
+        resultDesc: String(response.ResultDesc || '').slice(0, 255),
+        completedAt: new Date()
+      }, { transaction: dbTx });
+      await settleSaleFromTransaction(locked, locked.amount, dbTx);
+    }
+    return { transaction: locked, pending: false };
+  });
 }
 
 /** Whitelisted fields exposed to clients. */

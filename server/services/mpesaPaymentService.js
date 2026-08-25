@@ -98,6 +98,17 @@ async function settleSaleFromTransaction(transaction, paidAmount, dbTransaction)
 // ── Public API ────────────────────────────────────────────────────────────────
 
 /**
+ * Coerces a Daraja error code to an integer, or null when absent.
+ * Guarded against Number(null) === 0, which would collide with Daraja's
+ * "success" result code.
+ */
+function toIntOrNull(value) {
+  if (value === undefined || value === null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
  * Creates a pending transaction row and fires the STK Push at Safaricom.
  *
  * @param {object} params
@@ -134,19 +145,49 @@ async function startStkPush({ sale = null, amount, phoneNumber, context = {} }) 
       callbackUrl
     });
 
+    // Daraja reports business-level rejections (invalid MSISDN for the
+    // shortcode, unregistered caller, wrong passkey…) with HTTP 200 but
+    // ResponseCode !== '0'. No prompt ever reaches the phone in that case,
+    // so fail fast here instead of leaving the row pending forever while
+    // the cashier waits on a prompt that will never arrive.
+    const responseCode = String(response.ResponseCode ?? response.responseCode ?? '0');
+    if (responseCode !== '0') {
+      const reason = String(
+        response.errorMessage ||
+        response.CustomerMessage ||
+        response.ResponseDescription ||
+        'M-Pesa rejected the push request.'
+      ).slice(0, 255);
+
+      await transaction.update({
+        status: 'failed',
+        merchantRequestId: response.MerchantRequestID || null,
+        checkoutRequestId: response.CheckoutRequestID || null,
+        resultCode: toIntOrNull(response.ErrorCode),
+        resultDesc: reason
+      });
+
+      const err = new Error(reason);
+      err.status = 502;
+      throw err;
+    }
+
     await transaction.update({
       merchantRequestId: response.MerchantRequestID || null,
       checkoutRequestId: response.CheckoutRequestID || null,
-      resultDesc: response.ResponseDescription || null
+      resultDesc: response.CustomerMessage || response.ResponseDescription || null
     });
 
     return transaction;
   } catch (error) {
-    // Persist the failure so the audit trail is complete even when Daraja is down
-    await transaction.update({
-      status: 'failed',
-      resultDesc: String(error.message || 'STK push failed').slice(0, 255)
-    });
+    // Persist the failure so the audit trail is complete even when Daraja is
+    // down — but skip when the ResponseCode guard above already finalised it.
+    if (transaction.status === 'pending') {
+      await transaction.update({
+        status: 'failed',
+        resultDesc: String(error.message || 'STK push failed').slice(0, 255)
+      });
+    }
     throw error;
   }
 }

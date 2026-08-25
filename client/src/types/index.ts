@@ -123,7 +123,6 @@ export interface Supplier {
   phone: string
   category: string
   outstandingBalance: number
-  totalOrders: number
   isActive: boolean
   createdAt: string
 }
@@ -181,7 +180,6 @@ export interface PurchaseOrderItem {
 }
 
 export interface PurchaseOrder {
-  id: string
   poNumber: string
   supplierId: string
   status: 'draft' | 'sent' | 'partial' | 'received' | 'cancelled'
@@ -202,7 +200,6 @@ export interface StockTransferItem {
 }
 
 export interface StockTransfer {
-  id: string
   transferNumber: string
   fromBranch: string
   toBranch: string
@@ -232,6 +229,31 @@ export interface User {
   role: 'superadmin' | 'admin' | 'manager' | 'cashier'
   isActive: boolean
   createdAt: string
+}
+
+// ─── M-Pesa (STK Push payment gateway) ────────────────────────────────────────
+
+export type MpesaTransactionStatus =
+  | 'pending'
+  | 'success'
+  | 'failed'
+  | 'timeout'
+  | 'cancelled'
+
+/** Mirrors the whitelist in server/services/mpesaPaymentService.toPublicJSON */
+export interface MpesaTransaction {
+  id: string
+  saleId: string | null
+  phoneNumber: string
+  amount: number
+  status: MpesaTransactionStatus
+  merchantRequestId: string | null
+  checkoutRequestId: string | null
+  mpesaReceiptNumber: string | null
+  resultDesc: string | null
+  transactionDate: string | null
+  initiatedAt: string
+  completedAt: string | null
 }
 
 // ─── Cart types (frontend only) ───────────────────────────────────────────────
