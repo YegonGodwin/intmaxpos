@@ -1,6 +1,10 @@
 const { Product, Category, StockUnit, ProductBranchStock, Branch, sequelize } = require('../models');
 const { Op } = require('sequelize');
-const { ensureProductStockInitialized, syncGlobalStock, adjustBranchStock } = require('../services/branchStockService');
+const {
+  ensureProductStockInitialized,
+  setBranchStocks,
+  adjustBranchStock
+} = require('../services/branchStockService');
 const {
   uploadBase64ToCloudinary,
   deleteImageFromCloudinary,
@@ -31,6 +35,63 @@ const findBarcodeOwner = async (barcode, excludeId) => {
   if (excludeId) where.id = { [Op.ne]: excludeId };
 
   return Product.findOne({ where });
+};
+
+/**
+ * Resolve the tenant-scoped "first active branch" fallback.
+ */
+const findDefaultBranch = async (tenantId, transaction = null) =>
+  Branch.findOne({
+    where: { status: 'active', ...(tenantId ? { tenantId } : {}) },
+    order: [['code', 'ASC']],
+    transaction
+  });
+
+/**
+ * Validate + normalize an optional `stockAllocations` payload:
+ *   [{ branchId, quantity }] — absolute per-branch quantities.
+ *
+ * Rules:
+ * - Every branchId must be an ACTIVE branch of the current tenant (else 400).
+ * - Non-admins may only allocate into their own assigned branch (else 403).
+ * - Duplicate entries for the same branch are summed.
+ * - Returns [] when no allocations were supplied (legacy single-target flow).
+ */
+const buildStockAllocations = async (raw, req) => {
+  const tenantId = req.tenant?.id || null;
+
+  if (!Array.isArray(raw)) return [];
+
+  // Branches this request may legally allocate into
+  const branchWhere = { status: 'active' };
+  if (tenantId) branchWhere.tenantId = tenantId;
+  const branches = await Branch.findAll({ where: branchWhere });
+  const validIds = new Set(branches.map(b => b.id));
+
+  let allowedIds = validIds;
+  if (req.user.role !== 'admin') {
+    allowedIds = new Set(req.user.branchId ? [String(req.user.branchId)] : []);
+  }
+
+  const merged = new Map();
+  for (const entry of raw) {
+    const branchId = entry?.branchId;
+    if (!branchId || !validIds.has(branchId)) {
+      const err = new Error('stockAllocations contains a branch that does not exist in this tenant.');
+      err.status = 400;
+      throw err;
+    }
+    if (!allowedIds.has(String(branchId))) {
+      const err = new Error('You can only allocate stock to your own branch.');
+      err.status = 403;
+      throw err;
+    }
+
+    const qty = Math.max(0, Number.parseInt(entry.quantity, 10) || 0);
+    merged.set(branchId, (merged.get(branchId) || 0) + qty);
+  }
+
+  return Array.from(merged.entries()).map(([branchId, quantity]) => ({ branchId, quantity }));
 };
 
 // @desc    Get all products (with optional search, category filter, pagination, and branch stock filtering)
@@ -67,7 +128,9 @@ exports.getProducts = async (req, res) => {
       include.push({
         model: ProductBranchStock,
         where: branchStockWhere,
-        required: true
+        // Inventory mode uses a LEFT JOIN so a product is never hidden from a
+        // branch just because its row is missing; it shows as 0 stock instead.
+        required: posMode !== 'true'
       });
     }
 
@@ -77,14 +140,33 @@ exports.getProducts = async (req, res) => {
       include,
       order: [['name', 'ASC']],
       limit: parseInt(limit),
-      offset
+      offset,
+      distinct: true
     });
+
+    // Network-wide totals (all branches of the tenant) so the UI can display
+    // "branch stock vs total network stock" and a 0 at one branch is never
+    // mistaken for lost inventory.
+    let networkTotals = new Map();
+    if (activeBranchId && rows.length > 0) {
+      const totalsRows = await ProductBranchStock.findAll({
+        where: { productId: { [Op.in]: rows.map(r => r.id) } },
+        attributes: [
+          'productId',
+          [sequelize.fn('SUM', sequelize.col('stockQuantity')), 'total']
+        ],
+        group: ['productId'],
+        raw: true
+      });
+      networkTotals = new Map(totalsRows.map(t => [t.productId, Number.parseInt(t.total, 10) || 0]));
+    }
 
     const products = rows.map(r => {
       const json = r.toJSON();
       if (activeBranchId) {
         const branchStock = json.ProductBranchStocks?.[0];
         json.stockQuantity = branchStock ? branchStock.stockQuantity : 0;
+        json.networkQuantity = networkTotals.get(json.id) ?? json.stockQuantity;
       }
       return json;
     });
@@ -149,11 +231,11 @@ exports.getProductByBarcode = async (req, res) => {
     const productJson = product.toJSON();
     if (activeBranchId) {
       const branchStock = await ProductBranchStock.findOne({ where: { productId: productJson.id, branchId: activeBranchId } });
+      productJson.stockQuantity = branchStock ? branchStock.stockQuantity : 0;
       // If we are enforcing branch products, and it's not in this branch, return 404
       if (req.user.role !== 'admin' && !branchStock) {
         return res.status(404).json({ message: 'Product not available in this branch' });
       }
-      productJson.stockQuantity = branchStock ? branchStock.stockQuantity : 0;
     }
 
     res.json(productJson);
@@ -173,7 +255,7 @@ exports.getProduct = async (req, res) => {
       include.push({
         model: ProductBranchStock,
         where: { branchId: activeBranchId },
-        required: req.user.role !== 'admin' // Force required if not admin
+        required: false // keep product visible; missing row means 0 stock here
       });
     }
 
@@ -207,6 +289,9 @@ exports.createProduct = async (req, res) => {
       return res.status(400).json({ message: 'A product with this barcode already exists' });
     }
 
+    // Optional explicit distribution of the opening stock across branches
+    const allocations = await buildStockAllocations(req.body.stockAllocations, req);
+
     // If a base64 image data-URI is provided, upload & convert to WebP on Cloudinary
     if (payload.image && payload.image.startsWith('data:image/') && isCloudinaryConfigured()) {
       try {
@@ -219,18 +304,28 @@ exports.createProduct = async (req, res) => {
       }
     }
 
+    // With explicit allocations the TOTAL opening stock is their sum
+    if (allocations.length > 0) {
+      payload.stockQuantity = allocations.reduce((sum, a) => sum + a.quantity, 0);
+    }
+
     const product = await Product.create({ ...payload, tenantId: req.tenant?.id || null });
 
-    // Register the product in EVERY active branch with zero stock so it shows up
+    // Register the product in EVERY tenant branch with zero stock so it shows up
     // in each branch's inventory list immediately (POS still hides out-of-stock items).
     await ensureProductStockInitialized(product.id, { tenantId: req.tenant?.id || null });
 
-    // Assign the entered opening stock to the target branch.
-    // Non-admins are locked to their own branch; admins can specify a branchId.
-    if (payload.stockQuantity > 0) {
+    if (allocations.length > 0) {
+      // ── Distributed opening stock ──
+      // Absolute quantities per branch; global total synced once inside.
+      await setBranchStocks(product.id, allocations);
+    } else if (payload.stockQuantity > 0) {
+      // ── Legacy single-target flow (kept for backward compatibility) ──
+      // All opening stock goes to the target branch (non-admins are locked to
+      // their own branch; admins can specify a branchId or fall back to first).
       let targetBranchId = req.user.role !== 'admin' ? req.user.branchId : (req.body.branchId || null);
       if (!targetBranchId) {
-        const firstBranch = await Branch.findOne({ where: { status: 'active' }, order: [['code', 'ASC']] });
+        const firstBranch = await findDefaultBranch(req.tenant?.id || null);
         if (firstBranch) targetBranchId = firstBranch.id;
       }
 
@@ -241,7 +336,7 @@ exports.createProduct = async (req, res) => {
 
     res.status(201).json(product);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    res.status(error.status || 400).json({ message: error.message });
   }
 };
 
@@ -257,6 +352,10 @@ exports.updateProduct = async (req, res) => {
     if (barcodeOwner) {
       return res.status(400).json({ message: 'A product with this barcode already exists' });
     }
+
+    // Optional explicit redistribution of stock across branches.
+    // NOTE: quantities are ABSOLUTE — sending this REPLACES the distribution.
+    const allocations = await buildStockAllocations(req.body.stockAllocations, req);
 
     // If an updated base64 image data-URI is provided, upload & convert to WebP on Cloudinary
     if (payload.image && payload.image.startsWith('data:image/') && isCloudinaryConfigured()) {
@@ -279,18 +378,26 @@ exports.updateProduct = async (req, res) => {
       }
     }
 
+    // With explicit allocations the new global total is their sum
+    if (allocations.length > 0) {
+      payload.stockQuantity = allocations.reduce((sum, a) => sum + a.quantity, 0);
+    }
+
     await product.update(payload);
 
-    // Make sure the product is registered in every active branch before adjusting
-    // stock, so it remains visible across branches (heals older unassigned products).
+    // Make sure the product is registered in every active tenant branch before
+    // adjusting stock, so it remains visible across branches (heals older
+    // unassigned products on edit).
     await ensureProductStockInitialized(product.id, { tenantId: req.tenant?.id || null });
 
-    // If stock quantity was manually changed, adjust the stock in the specific branch.
-    // Non-admins are locked to their own branch.
-    if (payload.stockQuantity !== undefined) {
+    if (allocations.length > 0) {
+      // ── Redistribute: absolute per-branch quantities replace the old layout ──
+      await setBranchStocks(product.id, allocations);
+    } else if (payload.stockQuantity !== undefined) {
+      // ── Legacy single-target flow (kept for backward compatibility) ──
       let targetBranchId = req.user.role !== 'admin' ? req.user.branchId : (req.body.branchId || null);
       if (!targetBranchId) {
-        const firstBranch = await Branch.findOne({ where: { status: 'active' }, order: [['code', 'ASC']] });
+        const firstBranch = await findDefaultBranch(req.tenant?.id || null);
         if (firstBranch) targetBranchId = firstBranch.id;
       }
 
@@ -304,7 +411,7 @@ exports.updateProduct = async (req, res) => {
 
     res.json(product);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    res.status(error.status || 400).json({ message: error.message });
   }
 };
 
@@ -456,7 +563,7 @@ exports.addStockUnits = async (req, res) => {
 
     let targetBranchId = branchId;
     if (!targetBranchId) {
-      const firstBranch = await Branch.findOne({ where: { status: 'active' }, order: [['code', 'ASC']] });
+      const firstBranch = await findDefaultBranch(req.tenant?.id || null);
       if (firstBranch) targetBranchId = firstBranch.id;
     }
 

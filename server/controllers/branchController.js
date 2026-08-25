@@ -1,5 +1,6 @@
 const { Branch, User, ProductBranchStock, Product, Sale, sequelize } = require('../models');
 const { Op } = require('sequelize');
+const { initializeBranchProductStocks } = require('../services/branchStockService');
 
 const normalizePayload = (body) => ({
   name:          body.name?.trim(),
@@ -77,6 +78,16 @@ exports.createBranch = async (req, res) => {
     }
 
     const branch = await Branch.create(payload);
+
+    // Register every active tenant product in this new branch at 0 stock so its
+    // inventory page lists the full catalog immediately (mirrors what happens
+    // for every branch when a product is created). Best-effort: never fail the
+    // branch creation because of backfill issues.
+    try {
+      await initializeBranchProductStocks(branch.id, { tenantId });
+    } catch (backfillErr) {
+      console.warn(`New-branch stock backfill failed for ${branch.name}:`, backfillErr.message);
+    }
 
     if (req.body.managerId) {
       const manager = await User.findByPk(req.body.managerId);

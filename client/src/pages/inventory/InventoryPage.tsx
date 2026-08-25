@@ -2,11 +2,11 @@ import { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   Search, Plus, Edit2, Trash2, AlertTriangle,
   Archive, Layers, DollarSign, X, Check, Package, Loader2, Barcode, Printer,
-  UploadCloud
+  UploadCloud, ChevronDown, Split
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { code39Svg, generateInternalBarcode, normalizeBarcode, formatBarcodeDisplay } from '@/lib/barcode'
-import type { Product, Category, Branch } from '@/types'
+import type { Product, Category, Branch, StockAllocation } from '@/types'
 import api from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
 
@@ -71,6 +71,10 @@ export default function ProductsPage() {
   const [addingCat, setAddingCat]     = useState(false)
   const [bulkDeleteModal, setBulkDeleteModal] = useState(false)
 
+  // Opening-stock distribution editor (per-branch quantities for the modal)
+  const [showDistribution, setShowDistribution] = useState(false)
+  const [allocations, setAllocations] = useState<Record<string, number>>({})
+
   // Fetch active branches on mount
   useEffect(() => {
     api.get('/branches', { params: { status: 'active' } })
@@ -129,8 +133,19 @@ export default function ProductsPage() {
     value:    products.reduce((s, p) => s + Number(p.price) * p.stockQuantity, 0),
   }), [products])
 
+  // Sum of explicitly allocated units in the distribution editor
+  const allocatedTotal = useMemo(
+    () => Object.values(allocations).reduce((sum, q) => sum + (Number(q) || 0), 0),
+    [allocations]
+  )
+
+  const resetDistribution = () => {
+    setShowDistribution(false)
+    setAllocations({})
+  }
+
   const openAdd = () => {
-    setForm({ ...EMPTY_FORM, branchId: branchFilter || activeBranchId || '' }); setErrors({}); setTarget(null); setModal('add')
+    setForm({ ...EMPTY_FORM, branchId: branchFilter || activeBranchId || '' }); setErrors({}); setTarget(null); resetDistribution(); setModal('add')
   }
   const openEdit = (p: Product) => {
     setForm({
@@ -145,7 +160,7 @@ export default function ProductsPage() {
       image:      p.image ?? '',
       branchId:   branchFilter || activeBranchId || '',
     })
-    setErrors({}); setTarget(p); setModal('edit')
+    setErrors({}); setTarget(p); resetDistribution(); setModal('edit')
   }
   const openDelete = (p: Product) => { setTarget(p); setModal('delete') }
   const closeModal = () => { setModal(null); setTarget(null) }
@@ -157,13 +172,53 @@ export default function ProductsPage() {
     if (isNaN(Number(form.price)) || Number(form.price) <= 0) e.price = 'Enter a valid price'
     if (isNaN(Number(form.stock)) || Number(form.stock) < 0)  e.stock = 'Enter a valid stock'
     if (form.barcode && normalizeBarcode(form.barcode).length < 3) e.barcode = 'Enter at least 3 characters'
+
+    // Distribution sanity: cannot allocate more than the opening stock
+    if (allocatedTotal > Number(form.stock)) {
+      e.stock = `Distributed ${allocatedTotal} exceeds opening stock (${form.stock})`
+    }
+
     setErrors(e)
     return Object.keys(e).length === 0
+  }
+
+  /**
+   * Build the stockAllocations payload from the distribution editor.
+   * Any explicitly-allocated remainder (opening stock minus what was handed
+   * out branch-by-branch) automatically lands in the target branch, so users
+   * only need to fine-tune the branches they care about.
+   */
+  const buildAllocationPayload = (): StockAllocation[] | undefined => {
+    const totalStock = Number(form.stock)
+    if (!(totalStock > 0) || allocatedTotal <= 0) return undefined
+
+    const list: StockAllocation[] = Object.entries(allocations)
+      .map(([branchId, quantity]) => ({ branchId, quantity: Number(quantity) || 0 }))
+      .filter(a => a.quantity > 0)
+
+    if (list.length === 0) return undefined
+
+    const remainder = totalStock - allocatedTotal
+    if (remainder !== 0) {
+      const fallbackBranchId = form.branchId || activeBranchId || branches[0]?.id
+      if (!fallbackBranchId) return undefined
+      const existing = list.find(a => a.branchId === fallbackBranchId)
+      if (existing) existing.quantity += remainder
+      else list.push({ branchId: fallbackBranchId, quantity: remainder })
+    }
+
+    return list
   }
 
   const handleSave = async () => {
     if (!validate()) return
     setSaving(true)
+
+    // Pure/sync builder — safe to run before the network round-trip.
+    const allocationPayload = buildAllocationPayload()
+
+    // If the user started distributing but no valid allocation could be built
+    // (e.g. no target branch available), fall back to the simple flow silently.
     const payload = {
       name:          form.name.trim(),
       sku:           form.sku.trim(),
@@ -175,7 +230,9 @@ export default function ProductsPage() {
       categoryId:    form.categoryId || undefined,
       image:         form.image.trim() || null,
       branchId:      form.branchId || undefined,
+      ...(allocationPayload && allocationPayload.length > 0 ? { stockAllocations: allocationPayload } : {})
     }
+
     try {
       let savedProduct: Product
       if (modal === 'add') {
@@ -231,6 +288,34 @@ export default function ProductsPage() {
     setForm(f => ({ ...f, [k]: v }))
     setErrors(e => ({ ...e, [k]: undefined }))
   }
+
+  // ─── Opening-stock distribution helpers ──────────────────────────────────────
+
+  /** Give the ENTIRE opening stock to one branch (default: the selected target). */
+  const allocateAllToBranch = (branchId: string) => {
+    const qty = Number(form.stock) || 0
+    if (!(qty > 0) || !branchId) return
+    const next: Record<string, number> = {}
+    branches.forEach(b => { next[b.id] = b.id === branchId ? qty : 0 })
+    setAllocations(next)
+  }
+
+  /** Split the opening stock evenly across all active branches (remainder → first). */
+  const distributeEvenly = () => {
+    const qty = Number(form.stock) || 0
+    if (!(qty > 0) || branches.length === 0) return
+    const base = Math.floor(qty / branches.length)
+    let leftover = qty - base * branches.length
+    const next: Record<string, number> = {}
+    branches.forEach(b => {
+      const extra = leftover > 0 ? 1 : 0
+      if (extra) leftover -= 1
+      next[b.id] = base + extra
+    })
+    setAllocations(next)
+  }
+
+  const clearAllocations = () => setAllocations({})
 
   // ─── Product Image Handlers (everything lands on Cloudinary as .webp) ────────
   //
@@ -314,7 +399,7 @@ export default function ProductsPage() {
       ['#ebf4ff', '#cbe2ff'], // Blue (Dairy)
       ['#f3f0ff', '#e2d9ff'], // Purple (Beverage)
       ['#fffaf0', '#ffe8cc'], // Orange (Bakery)
-      ['#f0fdf4', '#dcfce7'], // Green (Hygiene)
+      ['#f0fdf4', '#dcfce7'], // Green (Hygiene),
     ]
     const idx = emoji.charCodeAt(0) % gradients.length
     const grad = gradients[idx]
@@ -832,6 +917,9 @@ export default function ProductsPage() {
                   const style  = STOCK_STYLE[status]
                   const pct    = Math.min(100, (product.stockQuantity / MAX_STOCK_DISPLAY) * 100)
                   const isSelected = selectedIds.has(product.id)
+                  const showNetworkHint = Boolean(branchFilter) &&
+                    typeof product.networkQuantity === 'number' &&
+                    product.networkQuantity !== product.stockQuantity
                   return (
                     <tr key={product.id} className={cn("group hover:bg-gray-50/60 transition-colors", isSelected && "bg-orange-50/10 hover:bg-orange-50/20")}>
                       <td className="pl-5 pr-2 py-4">
@@ -892,6 +980,11 @@ export default function ProductsPage() {
                           <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
                             <div className={cn('h-full rounded-full transition-all duration-500', style.bar)} style={{ width: `${pct}%` }} />
                           </div>
+                          {showNetworkHint && (
+                            <p className="text-[9px] text-gray-400 leading-none">
+                              Network: {product.networkQuantity} across branches
+                            </p>
+                          )}
                         </div>
                       </td>
                       <td className="px-5 py-4">
@@ -1068,22 +1161,118 @@ export default function ProductsPage() {
               </Field>
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Selling Price (Ksh)" error={errors.price}>
-                  <input type="number" min="0" placeholder="0.00" value={form.price} onChange={e => setField('price', e.target.value)} className={inputCls(!!errors.price)} />
+                  <input type="number" min="0" step="0.01" placeholder="0.00" value={form.price} onChange={e => setField('price', e.target.value)} className={inputCls(!!errors.price)} />
                 </Field>
                 <Field label="Cost Price (Ksh)">
-                  <input type="number" min="0" placeholder="0.00" value={form.costPrice} onChange={e => setField('costPrice', e.target.value)} className={inputCls(false)} />
+                  <input type="number" min="0" step="0.01" placeholder="0.00" value={form.costPrice} onChange={e => setField('costPrice', e.target.value)} className={inputCls(false)} />
                 </Field>
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <Field label="Stock Quantity" error={errors.stock}>
+                <Field label="Opening Stock (Total)" error={errors.stock}>
                   <input type="number" min="0" placeholder="0" value={form.stock} onChange={e => setField('stock', e.target.value)} className={inputCls(!!errors.stock)} />
                 </Field>
-                <Field label="Target Branch">
+                <Field label="Main / Receiving Branch">
                   <select value={form.branchId} onChange={e => setField('branchId', e.target.value)} className={inputCls(false)}>
                     {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </select>
                 </Field>
               </div>
+
+              {/* Opening Stock Distribution */}
+              {Number(form.stock) > 0 && branches.length > 1 && (
+                <div className="rounded-xl border border-gray-100 bg-gray-50/60 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowDistribution(v => !v)}
+                    className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-gray-50 transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+                      <Split size={13} className="text-[var(--sf-orange)]" />
+                      Distribute across branches
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span className={cn(
+                        'text-[10px] font-bold px-1.5 py-0.5 rounded-md',
+                        allocatedTotal === Number(form.stock)
+                          ? 'bg-green-50 text-green-700'
+                          : allocatedTotal > 0
+                            ? 'bg-amber-50 text-amber-700'
+                            : 'bg-gray-100 text-gray-400'
+                      )}>
+                        {allocatedTotal} / {form.stock} allocated
+                      </span>
+                      <ChevronDown size={14} className={cn('text-gray-400 transition-transform', showDistribution && 'rotate-180')} />
+                    </span>
+                  </button>
+
+                  {showDistribution && (
+                    <div className="px-3 pb-3 space-y-2">
+                      <div className="space-y-1.5">
+                        {branches.map(b => (
+                          <div key={b.id} className="flex items-center gap-2">
+                            <span className={cn(
+                              'flex-1 min-w-0 text-xs truncate',
+                              form.branchId === b.id ? 'font-bold text-[var(--sf-orange)]' : 'text-gray-600'
+                            )}>
+                              {b.name} <span className="text-gray-300 font-normal">({b.code})</span>
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              value={allocations[b.id] ?? ''}
+                              placeholder="0"
+                              onChange={e => setAllocations(a => ({
+                                ...a,
+                                [b.id]: Math.max(0, Math.floor(Number(e.target.value) || 0))
+                              }))}
+                              className="w-20 px-2 py-1 text-xs rounded-lg border border-gray-200 bg-white outline-none focus:border-[var(--sf-orange)] focus:ring-2 focus:ring-[var(--sf-orange)]/20 transition"
+                            />
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => allocateAllToBranch(form.branchId || activeBranchId || branches[0]?.id || '')}
+                          className="px-2 py-1 rounded-lg bg-white border border-gray-200 text-[10px] font-bold text-gray-600 hover:border-[var(--sf-orange)] hover:text-[var(--sf-orange)] transition"
+                        >
+                          All → main branch
+                        </button>
+                        <button
+                          type="button"
+                          onClick={distributeEvenly}
+                          className="px-2 py-1 rounded-lg bg-white border border-gray-200 text-[10px] font-bold text-gray-600 hover:border-[var(--sf-blue)] hover:text-[var(--sf-blue)] transition"
+                        >
+                          Split evenly
+                        </button>
+                        <button
+                          type="button"
+                          onClick={clearAllocations}
+                          className="px-2 py-1 rounded-lg bg-white border border-gray-200 text-[10px] font-bold text-gray-400 hover:text-red-500 hover:border-red-200 transition"
+                        >
+                          Reset
+                        </button>
+                      </div>
+
+                      {allocatedTotal > 0 && allocatedTotal < Number(form.stock) && (
+                        <p className="text-[10px] text-amber-600">
+                          {(Number(form.stock) - allocatedTotal)} unallocated will go to the main/receiving branch.
+                        </p>
+                      )}
+                      {!form.branchId && !activeBranchId && allocatedTotal > 0 && allocatedTotal < Number(form.stock) && (
+                        <p className="text-[10px] text-red-500">
+                          Pick a Main / Receiving Branch above so unallocated units have somewhere to go.
+                        </p>
+                      )}
+                      <p className="text-[9.5px] text-gray-400 leading-relaxed">
+                        Quantities here decide where the opening stock physically sits. Other branches can receive stock later via Transfers.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <Field label="Category">
                 <select value={form.categoryId} onChange={e => setField('categoryId', e.target.value)} className={inputCls(false)}>
                   <option value="">— None —</option>

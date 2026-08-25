@@ -1,5 +1,11 @@
 const Joi = require('joi');
 
+// Opening-stock distribution entries (per-branch allocation of stock)
+const stockAllocationSchema = Joi.object({
+  branchId: Joi.string().uuid().required(),
+  quantity: Joi.number().integer().min(0).required()
+});
+
 const authSchemas = {
   register: Joi.object({
     username: Joi.string().trim().min(3).max(50).required(),
@@ -9,7 +15,7 @@ const authSchemas = {
   }),
   login: Joi.object({
     email: Joi.string().email().required(),
-    password: Joi.string().required()
+    password: Joi.string().min(6).required()
   })
 };
 
@@ -21,6 +27,9 @@ const productSchemas = {
     price: Joi.number().positive().required(),
     costPrice: Joi.number().positive(),
     stockQuantity: Joi.number().integer().min(0),
+    // Optional explicit distribution of the opening stock across branches.
+    // When present it takes precedence over stockQuantity + branchId.
+    stockAllocations: Joi.array().items(stockAllocationSchema).allow(null),
     minStockLevel: Joi.number().integer().min(0),
     categoryId: Joi.string().uuid().allow('', null),
     branchId: Joi.string().uuid().allow(null),
@@ -35,6 +44,9 @@ const productSchemas = {
     price: Joi.number().positive(),
     costPrice: Joi.number().positive(),
     stockQuantity: Joi.number().integer().min(0),
+    // When present on update, this REPLACES the whole per-branch distribution
+    // for the product (absolute quantities, not deltas).
+    stockAllocations: Joi.array().items(stockAllocationSchema).allow(null),
     minStockLevel: Joi.number().integer().min(0),
     categoryId: Joi.string().uuid().allow('', null),
     branchId: Joi.string().uuid().allow(null),
@@ -73,7 +85,7 @@ const customerSchemas = {
   }),
   update: Joi.object({
     name: Joi.string(),
-    email: Joi.string().email().allow('', null),
+    email: Joi.string(),
     phone: Joi.string()
   })
 };
@@ -82,7 +94,7 @@ const supplierSchemas = {
   create: Joi.object({
     name: Joi.string().required(),
     contact: Joi.string().allow('', null),
-    email: Joi.string().email().allow('', null),
+    email: Joi.string().allow('', null),
     phone: Joi.string().allow('', null),
     category: Joi.string().allow('', null)
   }),

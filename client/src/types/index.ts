@@ -41,6 +41,12 @@ export interface Category {
   name: string
 }
 
+/** Per-branch slice of a product's stock (opening-stock distribution payload) */
+export interface StockAllocation {
+  branchId: string
+  quantity: number
+}
+
 export interface Product {
   id: string
   name: string
@@ -48,7 +54,10 @@ export interface Product {
   barcode?: string
   price: number
   costPrice?: number
+  /** Stock in the currently-filtered branch (or global total when unfiltered) */
   stockQuantity: number
+  /** Sum of this product's stock across ALL branches (returned when filtered by branch) */
+  networkQuantity?: number
   minStockLevel: number
   unit: string
   description?: string
@@ -119,7 +128,7 @@ export interface Supplier {
   id: string
   name: string
   contact: string
-  email: string
+  email?: string
   phone: string
   category: string
   outstandingBalance: number
