@@ -34,6 +34,7 @@ exports.login = async (req, res) => {
       branchId: user.branchId,
       tenantId: user.tenantId,
       Branch:   user.Branch,
+      hasPin:   Boolean(user.pin),
       token:    generateToken(user.id)
     });
   } catch (error) {
@@ -46,7 +47,7 @@ exports.register = async (req, res) => {
   try {
     const username = req.body.username.trim();
     const email    = req.body.email.trim().toLowerCase();
-    const { password, role, branchId } = req.body;
+    const { password, role, branchId, pin } = req.body;
 
     // Scope uniqueness check to this tenant
     const tenantId = req.tenant?.id || null;
@@ -67,7 +68,8 @@ exports.register = async (req, res) => {
       password,
       role,
       branchId: branchId || null,
-      tenantId
+      tenantId,
+      pin: pin ? String(pin).trim() : null
     });
 
     const userWithBranch = await User.findByPk(user.id, {
@@ -82,6 +84,7 @@ exports.register = async (req, res) => {
       branchId: user.branchId,
       tenantId: user.tenantId,
       Branch:   userWithBranch.Branch,
+      hasPin:   Boolean(user.pin),
       token:    generateToken(user.id)
     });
   } catch (error) {
@@ -91,7 +94,41 @@ exports.register = async (req, res) => {
 
 // ─── Get current user ─────────────────────────────────────────────────────────
 exports.getMe = async (req, res) => {
-  res.json(req.user);
+  const plain = req.user.toJSON ? req.user.toJSON() : { ...req.user };
+  plain.hasPin = Boolean(req.user.pin);
+  delete plain.pin;
+  res.json(plain);
+};
+
+// ─── Update Current User's Manager Override PIN ──────────────────────────────
+exports.updateMyPin = async (req, res) => {
+  try {
+    const { currentPassword, newPin } = req.body;
+
+    const user = await User.findByPk(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (currentPassword) {
+      const valid = await user.comparePassword(currentPassword);
+      if (!valid) {
+        return res.status(400).json({ message: 'Incorrect current password' });
+      }
+    }
+
+    if (newPin && (String(newPin).length < 4 || String(newPin).length > 8)) {
+      return res.status(400).json({ message: 'PIN must be between 4 and 8 numeric digits' });
+    }
+
+    await user.update({ pin: newPin ? String(newPin).trim() : null });
+
+    res.json({
+      success: true,
+      message: newPin ? 'Override PIN updated successfully' : 'Override PIN removed successfully',
+      hasPin: Boolean(newPin)
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 };
 
 // ─── Tenant config (public — no auth required) ───────────────────────────────

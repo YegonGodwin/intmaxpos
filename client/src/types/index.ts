@@ -241,6 +241,7 @@ export interface User {
   email: string
   role: 'superadmin' | 'admin' | 'manager' | 'cashier'
   isActive: boolean
+  hasPin?: boolean
   createdAt: string
 }
 
@@ -275,6 +276,63 @@ export interface CartItem {
   quantity: number
   subtotal: number
   unitBarcode?: string
+  customPrice?: number
+  isPriceOverridden?: boolean
+  originalPrice?: number
+  overrideReason?: string
+  authorizedBy?: string
+}
+
+// ─── Security & Audit Log Types ───────────────────────────────────────────────
+export type AuditCategory = 'sale' | 'inventory' | 'cash_drawer' | 'auth' | 'settings'
+export type AuditSeverity = 'low' | 'medium' | 'high' | 'critical'
+
+export interface AuditLog {
+  id: string
+  action: string
+  category: AuditCategory
+  severity: AuditSeverity
+  reason: string | null
+  details: Record<string, any> | null
+  userId: string
+  authorizedById: string | null
+  branchId: string | null
+  tenantId: string | null
+  ipAddress: string | null
+  createdAt: string
+  updatedAt: string
+  Performer?: {
+    id: string
+    username: string
+    role: string
+    email?: string
+  }
+  Authorizer?: {
+    id: string
+    username: string
+    role: string
+    email?: string
+  } | null
+  Branch?: {
+    id: string
+    name: string
+    code: string
+  } | null
+}
+
+export interface PaginatedAuditLogs {
+  total: number
+  page: number
+  totalPages: number
+  logs: AuditLog[]
+}
+
+export interface AuditStats {
+  totalLogs: number
+  voidsCount: number
+  discountsCount: number
+  priceOverridesCount: number
+  drawerOpensCount: number
 }
 
 // ─── API response wrappers ────────────────────────────────────────────────────

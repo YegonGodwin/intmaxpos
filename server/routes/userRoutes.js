@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const {
-  getUsers, getUser, updateUser, resetPassword, deleteUser
+  getUsers, getUser, updateUser, resetPassword, setUserPin, deleteUser
 } = require('../controllers/userController');
 const { protect, authorize } = require('../middlewares/auth');
 
@@ -18,5 +18,6 @@ router.route('/:id')
   .delete(deleteUser);
 
 router.post('/:id/reset-password', resetPassword);
+router.put('/:id/pin', setUserPin);
 
 module.exports = router;

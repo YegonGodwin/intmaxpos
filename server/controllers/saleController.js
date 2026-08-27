@@ -96,7 +96,11 @@ exports.createSale = async (req, res) => {
         throw new Error(`Insufficient stock for ${product.name} in this branch (Available: ${branchStock}, Requested: ${item.quantity})`);
       }
 
-      const itemTotalPrice = product.price * item.quantity;
+      const unitPrice = (item.customPrice !== undefined && item.customPrice !== null && !isNaN(parseFloat(item.customPrice)))
+        ? parseFloat(item.customPrice)
+        : parseFloat(product.price);
+
+      const itemTotalPrice = unitPrice * item.quantity;
       totalAmount += parseFloat(itemTotalPrice);
 
       // Handle StockUnits (Serialized Tracking)
@@ -135,7 +139,7 @@ exports.createSale = async (req, res) => {
         saleId: sale.id,
         productId: product.id,
         quantity: item.quantity,
-        unitPrice: product.price,
+        unitPrice: unitPrice,
         totalPrice: itemTotalPrice,
         unitBarcode: unitBarcodes.join(', ')
       }, { transaction });

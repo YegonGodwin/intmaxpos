@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Landmark, ArrowDownLeft, FileText, Lock, PlusCircle } from 'lucide-react'
+import { Landmark, ArrowDownLeft, FileText, Lock, PlusCircle, Unlock, CheckCircle2 } from 'lucide-react'
 import { useShiftStore } from '@/store/shiftStore'
 import { useAuthStore } from '@/store/authStore'
 import { formatCurrency } from '@/lib/utils'
@@ -7,6 +7,7 @@ import OpenShiftModal from './OpenShiftModal'
 import CashMovementModal from './CashMovementModal'
 import XReportModal from './XReportModal'
 import CloseShiftModal from './CloseShiftModal'
+import ManagerOverrideModal from './ManagerOverrideModal'
 
 export default function ShiftControlWidget() {
   const { currentShift, xReport, isActive, fetchCurrentShift } = useShiftStore()
@@ -16,6 +17,8 @@ export default function ShiftControlWidget() {
   const [showMovement, setShowMovement] = useState(false)
   const [showXReport, setShowXReport] = useState(false)
   const [showClose, setShowClose] = useState(false)
+  const [showNoSaleModal, setShowNoSaleModal] = useState(false)
+  const [drawerAlert, setDrawerAlert] = useState<string | null>(null)
 
   useEffect(() => {
     fetchCurrentShift(activeBranchId || undefined)
@@ -23,8 +26,22 @@ export default function ShiftControlWidget() {
 
   const expectedCash = xReport?.expectedCash || currentShift?.expectedCash || 0
 
+  const handleNoSaleSuccess = (result: { authorizer: { username: string }; reason: string }) => {
+    setDrawerAlert(`Cash drawer opened by ${result.authorizer.username} (${result.reason})`)
+    setTimeout(() => {
+      setDrawerAlert(null)
+    }, 4000)
+  }
+
   return (
     <>
+      {drawerAlert && (
+        <div className="bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center gap-2 animate-in slide-in-from-top-2 duration-200 shadow-xs">
+          <CheckCircle2 size={16} className="text-purple-600 shrink-0" />
+          <span>{drawerAlert}</span>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
         {isActive && currentShift ? (
           <>
@@ -48,7 +65,17 @@ export default function ShiftControlWidget() {
             </div>
 
             {/* Quick Actions */}
-            <div className="flex items-center gap-1.5 ml-auto">
+            <div className="flex items-center gap-1.5 ml-auto flex-wrap">
+              <button
+                type="button"
+                onClick={() => setShowNoSaleModal(true)}
+                className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-xs flex items-center gap-1.5 transition-colors border border-purple-100/80 cursor-pointer"
+                title="Open Cash Drawer without Sale (Manager PIN required)"
+              >
+                <Unlock size={13} className="text-purple-600" />
+                <span className="hidden sm:inline">No-Sale Drawer</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowMovement(true)}
@@ -109,6 +136,14 @@ export default function ShiftControlWidget() {
       <CashMovementModal isOpen={showMovement} onClose={() => setShowMovement(false)} />
       <XReportModal isOpen={showXReport} onClose={() => setShowXReport(false)} />
       <CloseShiftModal isOpen={showClose} onClose={() => setShowClose(false)} />
+      <ManagerOverrideModal
+        isOpen={showNoSaleModal}
+        action="NO_SALE_DRAWER_OPEN"
+        title="Authorize No-Sale Drawer Opening"
+        description="Physical cash drawer opening without a sale requires manager authorization."
+        onClose={() => setShowNoSaleModal(false)}
+        onSuccess={handleNoSaleSuccess}
+      />
     </>
   )
 }

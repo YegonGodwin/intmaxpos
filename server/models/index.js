@@ -17,6 +17,7 @@ const Tenant              = require('./Tenant');
 const MpesaTransaction    = require('./MpesaTransaction');
 const Shift               = require('./Shift');
 const CashMovement        = require('./CashMovement');
+const AuditLog            = require('./AuditLog');
 
 // ── Tenant → everything ───────────────────────────────────────────────────────
 Tenant.hasMany(User,          { foreignKey: 'tenantId', onDelete: 'CASCADE' });
@@ -25,6 +26,9 @@ Shift.belongsTo(Tenant,       { foreignKey: 'tenantId' });
 
 Tenant.hasMany(CashMovement,  { foreignKey: 'tenantId', onDelete: 'CASCADE' });
 CashMovement.belongsTo(Tenant,{ foreignKey: 'tenantId' });
+
+Tenant.hasMany(AuditLog,      { foreignKey: 'tenantId', onDelete: 'CASCADE' });
+AuditLog.belongsTo(Tenant,    { foreignKey: 'tenantId' });
 User.belongsTo(Tenant,        { foreignKey: 'tenantId' });
 
 Tenant.hasMany(Branch,        { foreignKey: 'tenantId', onDelete: 'CASCADE' });
@@ -153,6 +157,16 @@ CashMovement.belongsTo(Shift,{ foreignKey: 'shiftId' });
 User.hasMany(CashMovement,   { foreignKey: 'userId',   onDelete: 'CASCADE' });
 CashMovement.belongsTo(User, { foreignKey: 'userId' });
 
+// ── AuditLog Associations ─────────────────────────────────────────────────────
+Branch.hasMany(AuditLog,     { foreignKey: 'branchId', onDelete: 'CASCADE' });
+AuditLog.belongsTo(Branch,   { foreignKey: 'branchId' });
+
+User.hasMany(AuditLog,       { foreignKey: 'userId',         as: 'UserLogs',       onDelete: 'CASCADE' });
+AuditLog.belongsTo(User,     { foreignKey: 'userId',         as: 'Performer' });
+
+User.hasMany(AuditLog,       { foreignKey: 'authorizedById', as: 'AuthorizedLogs', onDelete: 'SET NULL' });
+AuditLog.belongsTo(User,     { foreignKey: 'authorizedById', as: 'Authorizer' });
+
 const sequelize = require('../config/database');
 
 module.exports = {
@@ -175,5 +189,6 @@ module.exports = {
   MpesaTransaction,
   Shift,
   CashMovement,
+  AuditLog,
   sequelize
 };

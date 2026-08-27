@@ -13,7 +13,7 @@ const Customer = sequelize.define('Customer', {
   },
   email: {
     type: DataTypes.STRING,
-    unique: true,
+    // unique: true removed — uniqueness enforced per-tenant via index below
     validate: { isEmail: true }
   },
   phone: {
@@ -35,6 +35,10 @@ const Customer = sequelize.define('Customer', {
     type: DataTypes.UUID,
     allowNull: true
   }
+}, {
+  indexes: [
+    { unique: true, fields: ['email', 'tenantId'], where: { email: { [require('sequelize').Op.ne]: null } } }
+  ]
 });
 
 module.exports = Customer;

@@ -2,15 +2,18 @@ import { useState, useMemo, useEffect } from 'react'
 import {
   Search, Plus, Minus, Trash2, ShoppingBag,
   Tag, Hash, ChevronDown, X, Loader2, Barcode, User as UserIcon, Percent,
+  CheckCircle2, RotateCcw
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { normalizeBarcode } from '@/lib/barcode'
 import { useCartStore } from '@/store/cartStore'
 import type { DiscountType } from '@/store/cartStore'
 import { useAuthStore } from '@/store/authStore'
-import type { Product, Customer } from '@/types'
+import type { Product, Customer, CartItem } from '@/types'
 import PaymentModal from './PaymentModal'
 import ShiftControlWidget from '@/components/pos/ShiftControlWidget'
+import ManagerOverrideModal from '@/components/pos/ManagerOverrideModal'
+import type { OverrideActionType, OverrideDetails } from '@/components/pos/ManagerOverrideModal'
 import api from '@/lib/api'
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 
@@ -30,6 +33,29 @@ export default function PosPage() {
   const [showDiscount, setShowDiscount]   = useState(false)
   const [scanning, setScanning]           = useState(false)
   const [scanMessage, setScanMessage]     = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  // Manager Override Security States
+  const [overrideModal, setOverrideModal] = useState<{
+    isOpen: boolean
+    action: OverrideActionType
+    title?: string
+    description?: string
+    details?: OverrideDetails
+    onAuthorize: (res: { authorizer: { username: string }; reason: string }) => void
+  }>({
+    isOpen: false,
+    action: 'ITEM_VOID',
+    onAuthorize: () => {}
+  })
+
+  // Price Override Prompt State
+  const [priceOverrideTarget, setPriceOverrideTarget] = useState<{
+    item: CartItem
+    newPrice: string
+  } | null>(null)
+
+  // Security action alert toast
+  const [securityAlert, setSecurityAlert] = useState<string | null>(null)
 
   // Customer selection
   const [customers, setCustomers]         = useState<Customer[]>([])
@@ -77,7 +103,13 @@ export default function PosPage() {
     }
   }
 
-  const { items, addItem, removeItem, updateQty, clearCart, setDiscount, setVat, discountType, discountValue, discountAmount, subtotal, tax, total, vatEnabled, vatRate } = useCartStore()
+  const {
+    items, addItem, removeItem, updateQty,
+    overridePrice, resetPrice, clearCart,
+    setDiscount, setVat, discountType,
+    discountValue, discountAmount, subtotal, tax, total,
+    vatEnabled, vatRate
+  } = useCartStore()
 
   useEffect(() => {
     setLoading(true)
@@ -121,10 +153,107 @@ export default function PosPage() {
 
   const itemCount = items.reduce((s, i) => s + i.quantity, 0)
 
-  const handleApplyDiscount = () => {
+  // ── High-Risk Security Overrides ─────────────────────────────────────────────
+
+  // 1. Item Void Request
+  const handleRequestItemVoid = (item: CartItem) => {
+    const origUnitPrice = item.customPrice ?? Number(item.product.price)
+    setOverrideModal({
+      isOpen: true,
+      action: 'ITEM_VOID',
+      title: 'Authorize Item Void',
+      description: `Removing ${item.quantity}x ${item.product.name} (${formatCurrency(origUnitPrice * item.quantity)}) from cart.`,
+      details: {
+        productName: item.product.name,
+        sku: item.product.sku,
+        quantity: item.quantity,
+        originalPrice: origUnitPrice,
+        totalPrice: item.subtotal
+      },
+      onAuthorize: (res) => {
+        removeItem(item.product.id, item.unitBarcode)
+        setSecurityAlert(`Item voided: ${item.product.name} (Authorized by ${res.authorizer.username})`)
+        setTimeout(() => setSecurityAlert(null), 4000)
+      }
+    })
+  }
+
+  // 2. Entire Cart Void / Clear Request
+  const handleRequestCartClear = () => {
+    if (items.length === 0) return
+    setOverrideModal({
+      isOpen: true,
+      action: 'CART_CLEAR',
+      title: 'Authorize Cart Void / Reset',
+      description: `Voiding all ${items.length} item line(s) (${formatCurrency(total())}) in this transaction.`,
+      details: {
+        cartItemCount: items.length,
+        subtotal: subtotal(),
+        total: total()
+      },
+      onAuthorize: (res) => {
+        clearCart()
+        setSecurityAlert(`Cart voided (${items.length} items) (Authorized by ${res.authorizer.username})`)
+        setTimeout(() => setSecurityAlert(null), 4000)
+      }
+    })
+  }
+
+  // 3. Manual Line / Order Discount Request
+  const handleRequestApplyDiscount = () => {
     const val = parseFloat(discountInput)
-    if (!isNaN(val) && val >= 0) setDiscount(discountMode, val)
-    setShowDiscount(false)
+    if (isNaN(val) || val <= 0) return
+    const gross = subtotal() + tax()
+    const calcAmount = discountMode === 'percentage'
+      ? Math.min(parseFloat(((val / 100) * gross).toFixed(2)), gross)
+      : Math.min(val, gross)
+
+    setOverrideModal({
+      isOpen: true,
+      action: 'MANUAL_DISCOUNT',
+      title: 'Authorize Manual Discount',
+      description: `Applying ${discountMode === 'percentage' ? val + '%' : formatCurrency(val)} discount (-${formatCurrency(calcAmount)}) to transaction.`,
+      details: {
+        discountType: discountMode,
+        discountValue: val,
+        discountAmount: calcAmount,
+        subtotal: subtotal()
+      },
+      onAuthorize: (res) => {
+        setDiscount(discountMode, val)
+        setShowDiscount(false)
+        setSecurityAlert(`Manual discount applied (-${formatCurrency(calcAmount)}) (Authorized by ${res.authorizer.username})`)
+        setTimeout(() => setSecurityAlert(null), 4000)
+      }
+    })
+  }
+
+  // 4. Price Override Request
+  const handleConfirmPriceOverride = (item: CartItem, newPriceStr: string) => {
+    const newPrice = parseFloat(newPriceStr)
+    if (isNaN(newPrice) || newPrice < 0) return
+    const origPrice = item.originalPrice ?? Number(item.product.price)
+
+    setPriceOverrideTarget(null)
+
+    setOverrideModal({
+      isOpen: true,
+      action: 'PRICE_OVERRIDE',
+      title: 'Authorize Price Override',
+      description: `Overriding unit price for "${item.product.name}" from ${formatCurrency(origPrice)} to ${formatCurrency(newPrice)}.`,
+      details: {
+        productName: item.product.name,
+        sku: item.product.sku,
+        originalPrice: origPrice,
+        newPrice: newPrice,
+        quantity: item.quantity
+      },
+      onAuthorize: (res) => {
+        overridePrice(item.product.id, newPrice, res.reason, res.authorizer.username, item.unitBarcode)
+        setSecurityAlert(`Price overridden for ${item.product.name} to ${formatCurrency(newPrice)} (Authorized by ${res.authorizer.username})`)
+        setTimeout(() => setSecurityAlert(null), 4000)
+      }
+    })
   }
 
   const addScannedProduct = (product: Product) => {
@@ -355,6 +484,13 @@ export default function PosPage() {
           mobileTab === 'cart' ? 'flex w-full' : 'hidden sm:flex'
         )}>
 
+          {securityAlert && (
+            <div className="mx-4 mt-3 p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold rounded-xl flex items-center gap-2 animate-in slide-in-from-top-2 duration-200 shadow-xs">
+              <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+              <span className="truncate">{securityAlert}</span>
+            </div>
+          )}
+
           <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Hash size={16} className="text-[var(--sf-orange)]" />
@@ -367,9 +503,10 @@ export default function PosPage() {
                 </span>
               )}
               <button
-                onClick={clearCart}
+                onClick={handleRequestCartClear}
                 disabled={items.length === 0}
                 className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                title="Void entire cart (Manager PIN required)"
                 aria-label="Clear cart"
               >
                 <Trash2 size={16} />
@@ -574,50 +711,99 @@ export default function PosPage() {
                 <p className="text-sm font-medium">Add items to get started</p>
               </div>
             ) : (
-              items.map(item => (
-                <div
-                  key={item.product.id + (item.unitBarcode || '')}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-gray-50 hover:bg-gray-100/80 transition-colors group"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-[var(--sf-text)] line-clamp-1">{item.product.name}</p>
-                    {item.unitBarcode && (
-                      <p className="text-[10px] font-mono text-[var(--sf-orange)] uppercase">Unit: {item.unitBarcode}</p>
-                    )}
-                    {item.product.unitInfo?.expiryDate && (
-                      <p className="text-[10px] text-red-500 font-medium">Exp: {new Date(item.product.unitInfo.expiryDate).toLocaleDateString()}</p>
-                    )}
-                    <p className="text-xs text-gray-400 mt-0.5">{formatCurrency(Number(item.product.price))} each</p>
-                  </div>
+              items.map(item => {
+                const currentUnitPrice = item.customPrice !== undefined ? item.customPrice : Number(item.product.price)
+                const isOverridden = item.isPriceOverridden
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => updateQty(item.product.id, item.quantity - 1, item.unitBarcode)}
-                      className="w-7 h-7 rounded-lg bg-white border border-gray-200 flex items-center justify-center hover:border-[var(--sf-orange)] hover:text-[var(--sf-orange)] transition-colors"
-                    >
-                      <Minus size={12} />
-                    </button>
-                    <span className="w-7 text-center text-sm font-bold text-[var(--sf-text)]">{item.quantity}</span>
-                    <button
-                      onClick={() => updateQty(item.product.id, item.quantity + 1, item.unitBarcode)}
-                      className="w-7 h-7 rounded-lg bg-white border border-gray-200 flex items-center justify-center hover:border-[var(--sf-orange)] hover:text-[var(--sf-orange)] transition-colors"
-                    >
-                      <Plus size={12} />
-                    </button>
-                  </div>
+                return (
+                  <div
+                    key={item.product.id + (item.unitBarcode || '')}
+                    className="flex flex-col gap-1.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100/80 transition-colors group border border-transparent hover:border-gray-200/80"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-[var(--sf-text)] line-clamp-1">{item.product.name}</p>
+                        {item.unitBarcode && (
+                          <p className="text-[10px] font-mono text-[var(--sf-orange)] uppercase">Unit: {item.unitBarcode}</p>
+                        )}
+                        {item.product.unitInfo?.expiryDate && (
+                          <p className="text-[10px] text-red-500 font-medium">Exp: {new Date(item.product.unitInfo.expiryDate).toLocaleDateString()}</p>
+                        )}
+                      </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span className="text-sm font-bold text-[var(--sf-text)] w-20 text-right">{formatCurrency(item.quantity * Number(item.product.price))}</span>
-                    <button
-                      onClick={() => removeItem(item.product.id, item.unitBarcode)}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded text-gray-300 hover:text-red-500 transition-all"
-                      aria-label="Remove item"
-                    >
-                      <X size={14} />
-                    </button>
+                      {/* Line Item Total & Void Button */}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-sm font-bold text-[var(--sf-text)] text-right">
+                          {formatCurrency(item.quantity * currentUnitPrice)}
+                        </span>
+                        <button
+                          onClick={() => handleRequestItemVoid(item)}
+                          className="opacity-60 group-hover:opacity-100 p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all cursor-pointer"
+                          title="Void Item (Manager PIN required)"
+                          aria-label="Remove item"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Unit Price, Price Override Trigger & Qty Controls */}
+                    <div className="flex items-center justify-between pt-1 border-t border-gray-100">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {isOverridden ? (
+                          <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-lg">
+                            <span className="text-[10px] line-through text-gray-400">{formatCurrency(item.originalPrice ?? Number(item.product.price))}</span>
+                            <span className="text-xs font-black text-amber-700">{formatCurrency(currentUnitPrice)}</span>
+                            <button
+                              onClick={() => resetPrice(item.product.id, item.unitBarcode)}
+                              className="text-[9px] text-amber-700 hover:text-red-600 hover:underline flex items-center gap-0.5 ml-1"
+                              title="Reset to regular price"
+                            >
+                              <RotateCcw size={10} /> Reset
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-gray-500 font-medium">
+                            {formatCurrency(currentUnitPrice)} each
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => setPriceOverrideTarget({ item, newPrice: String(currentUnitPrice) })}
+                          className="p-1 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
+                          title="Override Price (Manager PIN required)"
+                        >
+                          <Tag size={12} />
+                        </button>
+                      </div>
+
+                      {/* Quantity Modifier */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            if (item.quantity === 1) {
+                              handleRequestItemVoid(item)
+                            } else {
+                              updateQty(item.product.id, item.quantity - 1, item.unitBarcode)
+                            }
+                          }}
+                          className="w-7 h-7 rounded-lg bg-white border border-gray-200 flex items-center justify-center hover:border-[var(--sf-orange)] hover:text-[var(--sf-orange)] transition-colors cursor-pointer"
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <span className="w-7 text-center text-sm font-bold text-[var(--sf-text)]">{item.quantity}</span>
+                        <button
+                          onClick={() => updateQty(item.product.id, item.quantity + 1, item.unitBarcode)}
+                          className="w-7 h-7 rounded-lg bg-white border border-gray-200 flex items-center justify-center hover:border-[var(--sf-orange)] hover:text-[var(--sf-orange)] transition-colors cursor-pointer"
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
 
@@ -666,7 +852,7 @@ export default function PosPage() {
                   className="flex items-center gap-1 text-[var(--sf-orange)] hover:underline text-xs font-semibold"
                 >
                   <Tag size={13} />
-                  Discount
+                  Discount (Manager Auth)
                   <ChevronDown size={13} className={cn('transition-transform', showDiscount && 'rotate-180')} />
                 </button>
                 <span className="font-medium text-green-600 text-sm">
@@ -675,7 +861,7 @@ export default function PosPage() {
               </div>
 
               {showDiscount && (
-                <div className="space-y-2 pt-1">
+                <div className="space-y-2 pt-1 bg-gray-50/70 p-3 rounded-2xl border border-gray-200/60">
                   {/* Type toggle */}
                   <div className="flex rounded-lg overflow-hidden border border-gray-200 text-xs font-bold">
                     <button
@@ -713,12 +899,12 @@ export default function PosPage() {
                         placeholder={discountMode === 'percentage' ? '0–100' : '0.00'}
                         value={discountInput}
                         onChange={e => setDiscountInput(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:border-[var(--sf-orange)] outline-none"
+                        className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-gray-200 rounded-lg focus:border-[var(--sf-orange)] outline-none"
                       />
                     </div>
                     <button
-                      onClick={handleApplyDiscount}
-                      className="px-3 py-2 bg-[var(--sf-orange)] text-white text-xs font-bold rounded-lg hover:bg-[#d95316] transition-colors"
+                      onClick={handleRequestApplyDiscount}
+                      className="px-3 py-2 bg-[var(--sf-orange)] text-white text-xs font-bold rounded-lg hover:bg-[#d95316] transition-colors cursor-pointer"
                     >
                       Apply
                     </button>
@@ -726,7 +912,7 @@ export default function PosPage() {
                   {discountValue > 0 && (
                     <button
                       onClick={() => { setDiscount('fixed', 0); setDiscountInput('') }}
-                      className="text-[10px] text-red-400 hover:text-red-600 font-semibold"
+                      className="text-[10px] text-red-400 hover:text-red-600 font-semibold cursor-pointer"
                     >
                       Remove discount
                     </button>
@@ -746,13 +932,86 @@ export default function PosPage() {
             <button
               onClick={handleCheckout}
               disabled={items.length === 0}
-              className="w-full bg-[var(--sf-orange)] hover:bg-[#d95316] active:scale-[0.98] text-white font-bold py-4 rounded-xl shadow-lg shadow-orange-200 transition-all disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed text-sm uppercase tracking-widest"
+              className="w-full bg-[var(--sf-orange)] hover:bg-[#d95316] active:scale-[0.98] text-white font-bold py-4 rounded-xl shadow-lg shadow-orange-200 transition-all disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed text-sm uppercase tracking-widest cursor-pointer"
             >
               Proceed to Payment
             </button>
           </div>
         </aside>
       </div>
+
+      {/* Price Override Prompt Dialog */}
+      {priceOverrideTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl border border-gray-100 flex flex-col gap-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
+                  <Tag size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-gray-900">Price Override</h3>
+                  <p className="text-xs text-gray-500 line-clamp-1">{priceOverrideTarget.item.product.name}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setPriceOverrideTarget(null)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                New Unit Price (Ksh)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                required
+                value={priceOverrideTarget.newPrice}
+                onChange={e => setPriceOverrideTarget({ ...priceOverrideTarget, newPrice: e.target.value })}
+                placeholder="0.00"
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl font-black text-2xl text-gray-900 focus:bg-white focus:border-[var(--sf-orange)] transition-all outline-hidden text-center"
+                autoFocus
+              />
+              <p className="text-[11px] text-gray-400 text-center">
+                Original Price: {formatCurrency(Number(priceOverrideTarget.item.product.price))}
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPriceOverrideTarget(null)}
+                className="flex-1 py-3 px-4 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmPriceOverride(priceOverrideTarget.item, priceOverrideTarget.newPrice)}
+                className="flex-1 py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow-md flex items-center justify-center gap-1.5"
+              >
+                <span>Continue</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Manager Authorization PIN Modal */}
+      <ManagerOverrideModal
+        isOpen={overrideModal.isOpen}
+        action={overrideModal.action}
+        title={overrideModal.title}
+        description={overrideModal.description}
+        details={overrideModal.details}
+        onClose={() => setOverrideModal(prev => ({ ...prev, isOpen: false }))}
+        onSuccess={(result) => overrideModal.onAuthorize(result)}
+      />
 
       {showPayment && (
         <PaymentModal
@@ -773,3 +1032,4 @@ export default function PosPage() {
     </>
   )
 }
+

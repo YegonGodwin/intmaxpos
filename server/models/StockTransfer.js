@@ -9,7 +9,7 @@ const StockTransfer = sequelize.define('StockTransfer', {
   },
   transferNumber: {
     type: DataTypes.STRING,
-    unique: true,
+    // unique: true removed — uniqueness enforced per-tenant via index below
     allowNull: false
   },
   fromBranch: {
@@ -67,6 +67,10 @@ const StockTransfer = sequelize.define('StockTransfer', {
     type: DataTypes.UUID,
     allowNull: true
   }
+}, {
+  indexes: [
+    { unique: true, fields: ['transferNumber', 'tenantId'] }
+  ]
 });
 
 module.exports = StockTransfer;

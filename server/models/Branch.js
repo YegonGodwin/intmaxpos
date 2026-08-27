@@ -14,7 +14,7 @@ const Branch = sequelize.define('Branch', {
   code: {
     type: DataTypes.STRING,
     allowNull: false,
-    unique: true,
+    // Removed global unique: true — uniqueness enforced per-tenant via the index below
     set(value) {
       this.setDataValue('code', String(value).trim().toUpperCase());
     }
@@ -51,6 +51,11 @@ const Branch = sequelize.define('Branch', {
     type: DataTypes.UUID,
     allowNull: true
   }
+}, {
+  indexes: [
+    // Branch codes must be unique within a tenant, but the same code can exist across tenants
+    { unique: true, fields: ['code', 'tenantId'] }
+  ]
 });
 
 module.exports = Branch;

@@ -24,7 +24,15 @@ exports.getUsers = async (req, res) => {
       include: [{ model: Branch, required: false }],
       order: [['createdAt', 'DESC']]
     });
-    res.json(users);
+
+    const safeUsers = users.map(u => {
+      const plain = u.toJSON();
+      plain.hasPin = Boolean(plain.pin);
+      delete plain.pin;
+      return plain;
+    });
+
+    res.json(safeUsers);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -47,7 +55,12 @@ exports.getUser = async (req, res) => {
     if (!canAccessUser(req.user, user)) {
       return res.status(404).json({ message: 'User not found' });
     }
-    res.json(user);
+
+    const plain = user.toJSON();
+    plain.hasPin = Boolean(plain.pin);
+    delete plain.pin;
+
+    res.json(plain);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -72,20 +85,31 @@ exports.updateUser = async (req, res) => {
       return res.status(400).json({ message: 'You cannot deactivate your own account' });
     }
 
-    const { username, email, role, isActive, branchId } = req.body;
-    await user.update({
+    const { username, email, role, isActive, branchId, pin } = req.body;
+    const updateData = {
       username,
       email,
       role,
       isActive,
       branchId: branchId === '' ? null : (branchId || null)
-    });
+    };
+
+    if (pin !== undefined) {
+      updateData.pin = pin ? String(pin).trim() : null;
+    }
+
+    await user.update(updateData);
 
     const updated = await User.findByPk(user.id, {
       attributes: { exclude: ['password'] },
       include: [{ model: Branch, required: false }]
     });
-    res.json(updated);
+
+    const plain = updated.toJSON();
+    plain.hasPin = Boolean(plain.pin);
+    delete plain.pin;
+
+    res.json(plain);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -112,6 +136,31 @@ exports.resetPassword = async (req, res) => {
 
     await user.update({ password });
     res.json({ message: 'Password reset successfully' });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// @desc  Set or reset user override PIN (admin only)
+exports.setUserPin = async (req, res) => {
+  try {
+    const tenantId = req.tenant?.id;
+    const where = { id: req.params.id };
+    if (tenantId) where.tenantId = tenantId;
+    const user = await User.findOne({ where });
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (!canAccessUser(req.user, user)) {
+      return res.status(403).json({ message: 'Superadmin accounts cannot be modified' });
+    }
+
+    const { pin } = req.body;
+    if (pin && (String(pin).length < 4 || String(pin).length > 8)) {
+      return res.status(400).json({ message: 'PIN must be between 4 and 8 numeric digits' });
+    }
+
+    await user.update({ pin: pin ? String(pin).trim() : null });
+    res.json({ message: pin ? 'Manager PIN set successfully' : 'Manager PIN removed successfully' });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }

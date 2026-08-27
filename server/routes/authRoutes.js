@@ -1,6 +1,6 @@
 const express  = require('express');
 const router   = express.Router();
-const { login, register, getMe, getTenantConfig, updateTenantConfig } = require('../controllers/authController');
+const { login, register, getMe, updateMyPin, getTenantConfig, updateTenantConfig } = require('../controllers/authController');
 const { protect, authorize } = require('../middlewares/auth');
 
 // Public
@@ -12,6 +12,7 @@ router.get('/tenant-config', getTenantConfig);
 
 // Protected
 router.get('/me', protect, getMe);
+router.put('/me/pin', protect, updateMyPin);
 
 // Admin-only: update this tenant's config from the Settings page
 router.put('/tenant-config', protect, authorize('admin'), updateTenantConfig);

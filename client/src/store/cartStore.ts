@@ -13,6 +13,8 @@ interface CartStore {
   addItem: (product: Product) => void
   removeItem: (productId: string, unitBarcode?: string) => void
   updateQty: (productId: string, qty: number, unitBarcode?: string) => void
+  overridePrice: (productId: string, newPrice: number, reason: string, authorizer: string, unitBarcode?: string) => void
+  resetPrice: (productId: string, unitBarcode?: string) => void
   setDiscount: (type: DiscountType, value: number) => void
   clearCart: () => void
   discountAmount: () => number
@@ -28,8 +30,14 @@ function toMoney(value: unknown): number {
   return Number.isFinite(amount) ? amount : 0
 }
 
+function getItemUnitPrice(item: CartItem): number {
+  return item.customPrice !== undefined && item.customPrice !== null
+    ? toMoney(item.customPrice)
+    : toMoney(item.product.price)
+}
+
 function lineSubtotal(item: CartItem): number {
-  return item.quantity * toMoney(item.product.price)
+  return item.quantity * getItemUnitPrice(item)
 }
 
 export const useCartStore = create<CartStore>((set, get) => ({
@@ -54,7 +62,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
       set({
         items: items.map((i) =>
           (i.product.id === product.id && i.unitBarcode === unitBarcode)
-            ? { ...i, quantity: i.quantity + 1, subtotal: (i.quantity + 1) * toMoney(i.product.price) }
+            ? { ...i, quantity: i.quantity + 1, subtotal: (i.quantity + 1) * getItemUnitPrice(i) }
             : i
         ),
       })
@@ -64,6 +72,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
           product,
           quantity: 1,
           subtotal: toMoney(product.price),
+          originalPrice: toMoney(product.price),
           unitBarcode
         }]
       })
@@ -81,9 +90,49 @@ export const useCartStore = create<CartStore>((set, get) => ({
     set({
       items: get().items.map((i) =>
         (i.product.id === productId && i.unitBarcode === unitBarcode)
-          ? { ...i, quantity: qty, subtotal: qty * toMoney(i.product.price) }
+          ? { ...i, quantity: qty, subtotal: qty * getItemUnitPrice(i) }
           : i
       ),
+    })
+  },
+
+  overridePrice: (productId, newPrice, reason, authorizer, unitBarcode) => {
+    const parsedPrice = Math.max(0, toMoney(newPrice))
+    set({
+      items: get().items.map((i) => {
+        if (i.product.id === productId && i.unitBarcode === unitBarcode) {
+          const original = i.originalPrice ?? toMoney(i.product.price)
+          return {
+            ...i,
+            customPrice: parsedPrice,
+            isPriceOverridden: parsedPrice !== original,
+            originalPrice: original,
+            overrideReason: reason,
+            authorizedBy: authorizer,
+            subtotal: i.quantity * parsedPrice
+          }
+        }
+        return i
+      })
+    })
+  },
+
+  resetPrice: (productId, unitBarcode) => {
+    set({
+      items: get().items.map((i) => {
+        if (i.product.id === productId && i.unitBarcode === unitBarcode) {
+          const orig = i.originalPrice ?? toMoney(i.product.price)
+          return {
+            ...i,
+            customPrice: undefined,
+            isPriceOverridden: false,
+            overrideReason: undefined,
+            authorizedBy: undefined,
+            subtotal: i.quantity * orig
+          }
+        }
+        return i
+      })
     })
   },
 

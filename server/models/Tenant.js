@@ -11,7 +11,7 @@ const Tenant = sequelize.define('Tenant', {
   subdomain: {
     type: DataTypes.STRING,
     allowNull: false,
-    unique: true,
+    // unique: true removed — the indexes block below already enforces this; having both causes alter: true to stack constraints
     validate: {
       is: /^[a-z0-9-]+$/i,
       notEmpty: true
