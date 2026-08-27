@@ -3,11 +3,16 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell, ChevronDown, LogOut, Settings, Monitor,
   AlertTriangle, Sparkles, MapPin, Menu,
+  Wifi, WifiOff, RefreshCw, Database
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useNotificationStore } from '@/store/notificationStore'
 import { useTenantStore } from '@/store/tenantStore'
+import { useOfflineStore } from '@/store/offlineStore'
+import { useOfflineSync } from '@/hooks/useOfflineSync'
+import OfflineSyncModal from '@/components/pos/OfflineSyncModal'
 import type { Branch } from '@/types'
+import { cn } from '@/lib/utils'
 import api from '@/lib/api'
 
 const PAGE_TITLES: Record<string, string> = {
@@ -34,6 +39,8 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
   const { pathname } = useLocation()
   const { user, logout, activeBranchId, activeBranchName, setActiveBranch } = useAuthStore()
   const { notifications, fetchNotifications, markAsRead, markAllAsRead, unreadCount } = useNotificationStore()
+  const { isOnline, pendingCount, isSyncing } = useOfflineStore()
+  useOfflineSync()
   const tenantConfig = useTenantStore((s) => s.config)
 
   const title = PAGE_TITLES[pathname] ?? 'IntMax POS'
@@ -42,6 +49,7 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
   // Dropdown Open States
   const [isNotifOpen, setIsNotifOpen] = useState(false)
   const [isProfileOpen, setIsProfileOpen] = useState(false)
+  const [showOfflineModal, setShowOfflineModal] = useState(false)
 
   // Refs for click outside detection
   const notifRef = useRef<HTMLDivElement>(null)
@@ -176,7 +184,45 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
         </div>
       )}
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
+        {/* OFFLINE / SYNC STATUS PILL */}
+        <button
+          onClick={() => setShowOfflineModal(true)}
+          className={cn(
+            'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border shadow-2xs',
+            !isOnline
+              ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+              : isSyncing
+                ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 animate-pulse'
+                : pendingCount > 0
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100'
+          )}
+          title={!isOnline ? 'Offline: Operating from IndexedDB' : isSyncing ? 'Syncing offline queue' : pendingCount > 0 ? `${pendingCount} offline sales pending sync` : 'Connected to server'}
+        >
+          {!isOnline ? (
+            <>
+              <WifiOff size={13} className="text-red-500 shrink-0" />
+              <span className="hidden md:inline">Offline ({pendingCount})</span>
+            </>
+          ) : isSyncing ? (
+            <>
+              <RefreshCw size={13} className="animate-spin text-blue-600 shrink-0" />
+              <span className="hidden md:inline">Syncing…</span>
+            </>
+          ) : pendingCount > 0 ? (
+            <>
+              <Database size={13} className="text-amber-600 shrink-0" />
+              <span className="hidden md:inline">{pendingCount} Pending</span>
+            </>
+          ) : (
+            <>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <span className="hidden md:inline text-[11px]">Online</span>
+            </>
+          )}
+        </button>
+
         {/* NOTIFICATIONS DROPDOWN */}
         <div className="relative" ref={notifRef}>
           <button
@@ -363,6 +409,12 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
           </div>
         )}
       </div>
+
+      {/* Global Offline Sync Modal */}
+      <OfflineSyncModal
+        isOpen={showOfflineModal}
+        onClose={() => setShowOfflineModal(false)}
+      />
     </header>
   )
 }

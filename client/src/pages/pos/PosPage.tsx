@@ -1,8 +1,8 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   Search, Plus, Minus, Trash2, ShoppingBag,
   Tag, Hash, ChevronDown, X, Loader2, Barcode, User as UserIcon, Percent,
-  CheckCircle2, RotateCcw
+  CheckCircle2, RotateCcw, Wifi, WifiOff, RefreshCw, Database
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
 import { normalizeBarcode } from '@/lib/barcode'
@@ -14,6 +14,10 @@ import PaymentModal from './PaymentModal'
 import ShiftControlWidget from '@/components/pos/ShiftControlWidget'
 import ManagerOverrideModal from '@/components/pos/ManagerOverrideModal'
 import type { OverrideActionType, OverrideDetails } from '@/components/pos/ManagerOverrideModal'
+import OfflineSyncModal from '@/components/pos/OfflineSyncModal'
+import { useOfflineStore } from '@/store/offlineStore'
+import { useOfflineSync } from '@/hooks/useOfflineSync'
+import { getCachedProducts, getCachedCustomers, getCachedProductByBarcode } from '@/lib/offlineDb'
 import api from '@/lib/api'
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 
@@ -21,6 +25,9 @@ const generateOrderNo = () => `ORD-${Date.now().toString().slice(-6)}`
 
 export default function PosPage() {
   const { activeBranchId, activeBranchName } = useAuthStore()
+  useOfflineSync()
+  const { isOnline, pendingCount, isSyncing, cacheCatalog, cacheCustomersList } = useOfflineStore()
+
   const [products, setProducts]           = useState<Product[]>([])
   const [categories, setCategories]       = useState<string[]>(['All'])
   const [loading, setLoading]             = useState(true)
@@ -28,6 +35,8 @@ export default function PosPage() {
   const [category, setCategory]           = useState('All')
   const [orderNo]                         = useState(generateOrderNo)
   const [showPayment, setShowPayment]     = useState(false)
+  const [showOfflineModal, setShowOfflineModal] = useState(false)
+  const [isCatalogCached, setIsCatalogCached] = useState(false)
   const [discountInput, setDiscountInput] = useState('')
   const [discountMode, setDiscountMode]   = useState<DiscountType>('fixed')
   const [showDiscount, setShowDiscount]   = useState(false)
@@ -111,25 +120,53 @@ export default function PosPage() {
     vatEnabled, vatRate
   } = useCartStore()
 
-  useEffect(() => {
+  const fetchCatalogData = useCallback(async () => {
     setLoading(true)
-    const params: any = { limit: 200, posMode: 'true' }
+    const params: any = { limit: 500, posMode: 'true' }
     if (activeBranchId) params.branchId = activeBranchId
 
-    api.get('/products', { params })
-      .then(({ data }) => {
-        const prods: Product[] = data.products
-        setProducts(prods)
-        const cats = ['All', ...Array.from(new Set(prods.map(p => p.Category?.name ?? p.category ?? 'Uncategorized')))]
-        setCategories(cats)
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false))
+    try {
+      const [prodRes, custRes] = await Promise.all([
+        api.get('/products', { params }),
+        api.get('/customers', { params: { limit: 500 } })
+      ])
 
-    api.get('/customers', { params: { limit: 500 } })
-      .then(({ data }) => setCustomers(data.customers))
-      .catch(console.error)
-  }, [activeBranchId])
+      const prods: Product[] = prodRes.data.products || []
+      const custs: Customer[] = custRes.data.customers || []
+
+      setProducts(prods)
+      const cats = ['All', ...Array.from(new Set(prods.map(p => p.Category?.name ?? p.category ?? 'Uncategorized')))]
+      setCategories(cats)
+      setCustomers(custs)
+      setIsCatalogCached(true)
+
+      // Background cache to IndexedDB
+      await cacheCatalog(prods)
+      await cacheCustomersList(custs)
+    } catch (err) {
+      console.warn('Online catalog load failed, loading from local IndexedDB cache...', err)
+      const [cachedProds, cachedCusts] = await Promise.all([
+        getCachedProducts(),
+        getCachedCustomers()
+      ])
+
+      if (cachedProds.length > 0) {
+        setProducts(cachedProds)
+        const cats = ['All', ...Array.from(new Set(cachedProds.map(p => p.Category?.name ?? p.category ?? 'Uncategorized')))]
+        setCategories(cats)
+        setIsCatalogCached(true)
+      }
+      if (cachedCusts.length > 0) {
+        setCustomers(cachedCusts)
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [activeBranchId, cacheCatalog, cacheCustomersList])
+
+  useEffect(() => {
+    fetchCatalogData()
+  }, [fetchCatalogData])
 
   const filtered = useMemo(() =>
     products.filter(p => {
@@ -277,24 +314,40 @@ export default function PosPage() {
     const barcode = normalizeBarcode(rawBarcode)
     if (!barcode) return
 
-    const localMatch = products.find(p => normalizeBarcode(p.barcode ?? '') === barcode)
+    // 1. Check in-memory products
+    const localMatch = products.find(p => 
+      normalizeBarcode(p.barcode ?? '') === barcode || 
+      (p.sku && p.sku.toLowerCase() === barcode.toLowerCase())
+    )
     if (localMatch) {
       addScannedProduct(localMatch)
       return
     }
 
-    setScanning(true)
-    setScanMessage(null)
-    try {
-      const params: any = {}
-      if (activeBranchId) params.branchId = activeBranchId
-      const { data } = await api.get(`/products/barcode/${encodeURIComponent(barcode)}`, { params })
-      addScannedProduct(data)
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setScanMessage({ type: 'error', text: msg ?? `No product found for barcode ${barcode}` })
-    } finally {
-      setScanning(false)
+    // 2. Check IndexedDB cached products
+    const cachedMatch = await getCachedProductByBarcode(barcode)
+    if (cachedMatch) {
+      addScannedProduct(cachedMatch)
+      return
+    }
+
+    // 3. If online, fetch from backend
+    if (isOnline && navigator.onLine) {
+      setScanning(true)
+      setScanMessage(null)
+      try {
+        const params: any = {}
+        if (activeBranchId) params.branchId = activeBranchId
+        const { data } = await api.get(`/products/barcode/${encodeURIComponent(barcode)}`, { params })
+        addScannedProduct(data)
+      } catch (err: unknown) {
+        const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+        setScanMessage({ type: 'error', text: msg ?? `No product found for barcode ${barcode}` })
+      } finally {
+        setScanning(false)
+      }
+    } else {
+      setScanMessage({ type: 'error', text: `Product not found in local offline catalog for barcode ${barcode}` })
     }
   }
 
@@ -313,23 +366,23 @@ export default function PosPage() {
 
   return (
     <>
-      {/* Mobile tab bar */}
-      <div className="sm:hidden flex border-b border-gray-200 bg-white shrink-0">
+      {/* Mobile Tab Switcher */}
+      <div className="sm:hidden flex bg-white border-b border-gray-100 shrink-0">
         <button
           onClick={() => setMobileTab('products')}
           className={cn(
-            'flex-1 py-3 text-xs font-bold transition-colors',
+            'flex-1 py-3 text-xs font-bold text-center transition-colors',
             mobileTab === 'products'
               ? 'text-[var(--sf-orange)] border-b-2 border-[var(--sf-orange)]'
               : 'text-gray-400'
           )}
         >
-          Products
+          Products ({filtered.length})
         </button>
         <button
           onClick={() => setMobileTab('cart')}
           className={cn(
-            'flex-1 py-3 text-xs font-bold transition-colors relative',
+            'flex-1 py-3 text-xs font-bold text-center transition-colors relative',
             mobileTab === 'cart'
               ? 'text-[var(--sf-orange)] border-b-2 border-[var(--sf-orange)]'
               : 'text-gray-400'
@@ -353,9 +406,69 @@ export default function PosPage() {
         )}>
 
           {/* Toolbar */}
-          <div className="px-6 pt-5 pb-4 flex flex-col gap-3">
-            {/* Shift & Till Session Control */}
-            <ShiftControlWidget />
+          <div className="px-6 pt-4 pb-3 flex flex-col gap-2.5">
+            {/* Shift & Till Session Control & Offline Status Pill */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+              <div className="flex-1 min-w-0">
+                <ShiftControlWidget />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowOfflineModal(true)}
+                className={cn(
+                  'px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 border cursor-pointer shadow-2xs',
+                  !isOnline
+                    ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                    : isSyncing
+                      ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 animate-pulse'
+                      : pendingCount > 0
+                        ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                        : 'bg-emerald-50 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100'
+                )}
+                title="View local IndexedDB catalog & offline sync queue"
+              >
+                {!isOnline ? (
+                  <>
+                    <WifiOff size={14} className="text-red-500" />
+                    <span>Offline ({pendingCount} queued)</span>
+                  </>
+                ) : isSyncing ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin text-blue-600" />
+                    <span>Syncing ({pendingCount})…</span>
+                  </>
+                ) : pendingCount > 0 ? (
+                  <>
+                    <Database size={14} className="text-amber-600" />
+                    <span>{pendingCount} Pending Sync</span>
+                  </>
+                ) : (
+                  <>
+                    <Wifi size={14} className="text-emerald-600" />
+                    <span>Online Cache Ready</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Offline Alert Banner */}
+            {!isOnline && (
+              <div className="bg-red-500/10 border border-red-200 text-red-800 px-3.5 py-2 rounded-xl text-xs flex items-center justify-between gap-2 animate-in fade-in">
+                <div className="flex items-center gap-2">
+                  <WifiOff size={14} className="text-red-600 shrink-0" />
+                  <span className="font-bold">Offline Resilience Active:</span>
+                  <span className="text-red-700">Sales are saved to local IndexedDB and will auto-sync when connection returns.</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowOfflineModal(true)}
+                  className="text-xs font-black text-red-900 underline hover:no-underline whitespace-nowrap cursor-pointer"
+                >
+                  View Queue ({pendingCount})
+                </button>
+              </div>
+            )}
 
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={18} />
@@ -399,7 +512,7 @@ export default function PosPage() {
                   key={cat}
                   onClick={() => setCategory(cat)}
                   className={cn(
-                    'px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border',
+                    'px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer',
                     category === cat
                       ? 'bg-[var(--sf-orange)] text-white border-[var(--sf-orange)] shadow-sm'
                       : 'bg-white text-gray-500 border-gray-200 hover:border-[var(--sf-orange)] hover:text-[var(--sf-orange)]'
@@ -1011,6 +1124,13 @@ export default function PosPage() {
         details={overrideModal.details}
         onClose={() => setOverrideModal(prev => ({ ...prev, isOpen: false }))}
         onSuccess={(result) => overrideModal.onAuthorize(result)}
+      />
+
+      {/* Offline Sync Queue Manager Modal */}
+      <OfflineSyncModal
+        isOpen={showOfflineModal}
+        onClose={() => setShowOfflineModal(false)}
+        onRefreshCatalog={fetchCatalogData}
       />
 
       {showPayment && (

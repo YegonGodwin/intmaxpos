@@ -25,6 +25,9 @@ interface Props {
   onComplete: () => void
 }
 
+import { enqueueOfflineSale } from '@/lib/offlineDb'
+import { useOfflineStore } from '@/store/offlineStore'
+
 const QUICK_CASH = [20, 50, 100, 200, 500, 1000]
 
 /**
@@ -59,7 +62,8 @@ function mpesaTrackerCopy(phase: MpesaPhase): { title: string; hint: string } {
 }
 
 export default function PaymentModal({ total, cartItems, discountType, discountValue, discountAmount = 0, vatEnabled = false, vatAmount = 0, customerId, customerName, customerPhone, onClose, onComplete }: Props) {
-  const { activeBranchId } = useAuthStore()
+  const { activeBranchId, activeBranchName } = useAuthStore()
+  const { isOnline, setOnline, refreshQueue } = useOfflineStore()
 
   // Auto-fill the M-Pesa number from the selected customer so the cashier does
   // not have to retype it for the STK push. The modal is remounted per sale,
@@ -72,6 +76,7 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
   const [phoneEdited, setPhoneEdited] = useState(false)
   const [status, setStatus]         = useState<'idle' | 'processing' | 'success' | 'error'>('idle')
   const [errorMsg, setErrorMsg]     = useState('')
+  const [isOfflineSaved, setIsOfflineSaved] = useState(false)
   const [completedSale, setCompletedSale] = useState<Sale | null>(null)
   const [showReceipt, setShowReceipt]     = useState(false)
   const [idempotencyKey] = useState(() => 
@@ -112,6 +117,8 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
     items: cartItems.map(i => ({
       productId: i.product.id,
       quantity:  i.quantity,
+      customPrice: i.customPrice,
+      unitBarcode: i.unitBarcode
     })),
   })
 
@@ -128,7 +135,28 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
       const { data } = await api.post<Sale>('/sales', buildSalePayload('m-pesa'))
       setCompletedSale(data)
       setStatus('success')
-    } catch (err) {
+    } catch (err: any) {
+      const isNetErr = !err.response || err.code === 'ECONNABORTED' || err.message?.includes('Network Error')
+      if (isNetErr) {
+        // Enqueue M-Pesa sale locally with the confirmed receipt
+        const { offlineSale } = await enqueueOfflineSale({
+          idempotencyKey,
+          payload: { ...buildSalePayload('m-pesa'), notes: `M-Pesa Receipt: ${receipt || 'Confirmed'}` },
+          cartItems,
+          total,
+          paymentMethod: 'm-pesa',
+          customerName,
+          customerPhone: phone,
+          branchName: activeBranchName || undefined
+        })
+        await refreshQueue()
+        setOnline(false)
+        setCompletedSale(offlineSale)
+        setIsOfflineSaved(true)
+        setStatus('success')
+        return
+      }
+
       setStatus('error')
       setErrorMsg(
         `M-Pesa payment succeeded${receipt ? ` (receipt ${receipt})` : ''} but the sale could not be recorded: ${extractApiError(err)} ` +
@@ -142,6 +170,11 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
     setErrorMsg('')
 
     if (method === 'm-pesa') {
+      if (!isOnline && !navigator.onLine) {
+        setErrorMsg('M-Pesa STK Push requires an active internet connection. Use Cash or Credit while offline.')
+        return
+      }
+
       // Never push twice for one confirmed payment
       if (mpesa.phase === 'success') return
 
@@ -152,12 +185,64 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
       return
     }
 
+    // Cash, Card, or Credit: Check if we are already offline
+    if (!isOnline || !navigator.onLine) {
+      setStatus('processing')
+      try {
+        const { offlineSale } = await enqueueOfflineSale({
+          idempotencyKey,
+          payload: buildSalePayload(method),
+          cartItems,
+          total,
+          paymentMethod: method,
+          customerName,
+          customerPhone,
+          branchName: activeBranchName || undefined
+        })
+        await refreshQueue()
+        setCompletedSale(offlineSale)
+        setIsOfflineSaved(true)
+        setStatus('success')
+      } catch (err: any) {
+        setErrorMsg('Failed to save offline sale to local database')
+        setStatus('error')
+      }
+      return
+    }
+
+    // Attempt online API post
     setStatus('processing')
     try {
       const { data } = await api.post<Sale>('/sales', buildSalePayload(method))
       setCompletedSale(data)
+      setIsOfflineSaved(false)
       setStatus('success')
-    } catch (err) {
+    } catch (err: any) {
+      const isNetErr = !err.response || err.code === 'ECONNABORTED' || err.message?.includes('Network Error')
+      if (isNetErr) {
+        // Fallback gracefully to IndexedDB offline queue!
+        try {
+          const { offlineSale } = await enqueueOfflineSale({
+            idempotencyKey,
+            payload: buildSalePayload(method),
+            cartItems,
+            total,
+            paymentMethod: method,
+            customerName,
+            customerPhone,
+            branchName: activeBranchName || undefined
+          })
+          await refreshQueue()
+          setOnline(false)
+          setCompletedSale(offlineSale)
+          setIsOfflineSaved(true)
+          setStatus('success')
+          return
+        } catch (dbErr) {
+          console.error('IndexedDB save failed:', dbErr)
+        }
+      }
+
       setErrorMsg(extractApiError(err))
       setStatus('error')
     }
@@ -167,13 +252,28 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
     return (
       <>
         <Overlay>
-          <div className="bg-white rounded-3xl p-10 flex flex-col items-center gap-4 shadow-2xl w-80 text-center animate-in zoom-in duration-300">
-            <div className="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center mb-2">
-              <CheckCircle2 size={48} className="text-green-500" strokeWidth={1.5} />
+          <div className="bg-white rounded-3xl p-8 flex flex-col items-center gap-4 shadow-2xl w-88 text-center animate-in zoom-in duration-300">
+            <div className={cn(
+              'w-20 h-20 rounded-full flex items-center justify-center mb-1 shadow-sm',
+              isOfflineSaved ? 'bg-amber-50 text-amber-600' : 'bg-green-50 text-green-500'
+            )}>
+              <CheckCircle2 size={44} strokeWidth={1.5} />
             </div>
             <div>
-              <p className="text-xl font-black text-[var(--sf-text)]">Payment Successful</p>
-              <p className="text-sm text-gray-500 mt-1">Transaction completed</p>
+              <p className="text-xl font-black text-[var(--sf-text)]">
+                {isOfflineSaved ? 'Saved Offline' : 'Payment Successful'}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                {isOfflineSaved
+                  ? 'Queued in local IndexedDB — will auto-sync when online'
+                  : 'Transaction completed & saved to server'}
+              </p>
+              {isOfflineSaved && (
+                <div className="mt-2.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold rounded-xl flex items-center justify-center gap-1.5">
+                  <span>Queued Receipt:</span>
+                  <span className="font-mono text-amber-900">{completedSale?.notes?.split('Ref: ')[1] || 'OFF-SALE'}</span>
+                </div>
+              )}
               {method === 'm-pesa' && mpesa.transaction?.mpesaReceiptNumber && (
                 <p className="text-xs text-gray-400 mt-2">
                   M-Pesa Receipt: <span className="font-bold text-gray-600">{mpesa.transaction.mpesaReceiptNumber}</span>
@@ -181,21 +281,21 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
               )}
             </div>
             {method === 'cash' && change > 0 && (
-              <div className="mt-2 p-4 bg-gray-50 rounded-2xl w-full">
-                <p className="text-xs text-gray-400 font-bold uppercase tracking-widest mb-1">Return Change</p>
+              <div className="mt-1 p-3.5 bg-gray-50 rounded-2xl w-full">
+                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-0.5">Return Change</p>
                 <p className="text-2xl font-black text-[var(--sf-orange)]">{formatCurrency(change)}</p>
               </div>
             )}
             <div className="w-full grid grid-cols-2 gap-2 mt-2">
               <button
                 onClick={() => setShowReceipt(true)}
-                className="flex items-center justify-center gap-1.5 py-3 rounded-2xl bg-[var(--sf-blue)] text-white text-xs font-bold hover:bg-[#1a1e4a] transition-colors"
+                className="flex items-center justify-center gap-1.5 py-3 rounded-2xl bg-[var(--sf-blue)] text-white text-xs font-bold hover:bg-[#1a1e4a] transition-colors cursor-pointer"
               >
                 <Receipt size={14} /> View Receipt
               </button>
               <button
                 onClick={onComplete}
-                className="flex items-center justify-center gap-1.5 py-3 rounded-2xl bg-[var(--sf-orange)] text-white text-xs font-bold hover:bg-[#d95316] transition-colors"
+                className="flex items-center justify-center gap-1.5 py-3 rounded-2xl bg-[var(--sf-orange)] text-white text-xs font-bold hover:bg-[#d95316] transition-colors cursor-pointer"
               >
                 New Sale
               </button>
