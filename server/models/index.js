@@ -15,9 +15,16 @@ const ProductBranchStock  = require('./ProductBranchStock');
 const Notification        = require('./Notification');
 const Tenant              = require('./Tenant');
 const MpesaTransaction    = require('./MpesaTransaction');
+const Shift               = require('./Shift');
+const CashMovement        = require('./CashMovement');
 
 // ── Tenant → everything ───────────────────────────────────────────────────────
 Tenant.hasMany(User,          { foreignKey: 'tenantId', onDelete: 'CASCADE' });
+Tenant.hasMany(Shift,         { foreignKey: 'tenantId', onDelete: 'CASCADE' });
+Shift.belongsTo(Tenant,       { foreignKey: 'tenantId' });
+
+Tenant.hasMany(CashMovement,  { foreignKey: 'tenantId', onDelete: 'CASCADE' });
+CashMovement.belongsTo(Tenant,{ foreignKey: 'tenantId' });
 User.belongsTo(Tenant,        { foreignKey: 'tenantId' });
 
 Tenant.hasMany(Branch,        { foreignKey: 'tenantId', onDelete: 'CASCADE' });
@@ -130,8 +137,21 @@ User.hasMany(Notification,   { foreignKey: 'userId',   onDelete: 'CASCADE' });
 Notification.belongsTo(User, { foreignKey: 'userId' });
 
 // ── Notification <-> Branch ───────────────────────────────────────────────────
-Branch.hasMany(Notification,   { foreignKey: 'branchId', onDelete: 'CASCADE' });
-Notification.belongsTo(Branch, { foreignKey: 'branchId' });
+// ── Shift & CashMovement Associations ──────────────────────────────────────────
+Branch.hasMany(Shift,        { foreignKey: 'branchId', onDelete: 'CASCADE' });
+Shift.belongsTo(Branch,      { foreignKey: 'branchId' });
+
+User.hasMany(Shift,          { foreignKey: 'userId',   onDelete: 'CASCADE' });
+Shift.belongsTo(User,        { foreignKey: 'userId' });
+
+Shift.hasMany(Sale,          { foreignKey: 'shiftId' });
+Sale.belongsTo(Shift,        { foreignKey: 'shiftId' });
+
+Shift.hasMany(CashMovement,  { foreignKey: 'shiftId',  onDelete: 'CASCADE' });
+CashMovement.belongsTo(Shift,{ foreignKey: 'shiftId' });
+
+User.hasMany(CashMovement,   { foreignKey: 'userId',   onDelete: 'CASCADE' });
+CashMovement.belongsTo(User, { foreignKey: 'userId' });
 
 const sequelize = require('../config/database');
 
@@ -153,5 +173,7 @@ module.exports = {
   Notification,
   Tenant,
   MpesaTransaction,
+  Shift,
+  CashMovement,
   sequelize
 };

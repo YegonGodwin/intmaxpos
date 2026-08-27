@@ -98,7 +98,8 @@ async function setBranchStocks(productId, allocations, { transaction = null } = 
 async function syncGlobalStock(productId, transaction = null) {
   const stocks = await ProductBranchStock.findAll({
     where: { productId },
-    transaction
+    transaction,
+    lock: transaction ? transaction.LOCK.UPDATE : undefined
   });
 
   const totalStock = stocks.reduce((sum, item) => sum + item.stockQuantity, 0);
@@ -119,7 +120,8 @@ async function adjustBranchStock(productId, branchId, quantityChange, transactio
   const [stockRecord] = await ProductBranchStock.findOrCreate({
     where: { productId, branchId },
     defaults: { stockQuantity: 0 },
-    transaction
+    transaction,
+    lock: transaction ? transaction.LOCK.UPDATE : undefined
   });
 
   const newQuantity = Math.max(0, stockRecord.stockQuantity + quantityChange);

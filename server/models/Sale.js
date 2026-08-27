@@ -71,6 +71,15 @@ const Sale = sequelize.define('Sale', {
   tenantId: {
     type: DataTypes.UUID,
     allowNull: true
+  },
+  idempotencyKey: {
+    type: DataTypes.STRING,
+    allowNull: true,
+    unique: true
+  },
+  shiftId: {
+    type: DataTypes.UUID,
+    allowNull: true
   }
 });
 

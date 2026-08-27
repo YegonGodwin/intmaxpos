@@ -10,6 +10,7 @@ import type { DiscountType } from '@/store/cartStore'
 import { useAuthStore } from '@/store/authStore'
 import type { Product, Customer } from '@/types'
 import PaymentModal from './PaymentModal'
+import ShiftControlWidget from '@/components/pos/ShiftControlWidget'
 import api from '@/lib/api'
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 
@@ -224,6 +225,9 @@ export default function PosPage() {
 
           {/* Toolbar */}
           <div className="px-6 pt-5 pb-4 flex flex-col gap-3">
+            {/* Shift & Till Session Control */}
+            <ShiftControlWidget />
+
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={18} />
               <input

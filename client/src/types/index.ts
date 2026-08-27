@@ -102,6 +102,7 @@ export interface Sale {
   discountAmount?: number
   taxRate?: number
   taxAmount?: number
+  idempotencyKey?: string
   userId: string
   customerId?: string
   createdAt: string
@@ -132,6 +133,7 @@ export interface Supplier {
   phone: string
   category: string
   outstandingBalance: number
+  totalOrders?: number
   isActive: boolean
   createdAt: string
 }
@@ -189,6 +191,7 @@ export interface PurchaseOrderItem {
 }
 
 export interface PurchaseOrder {
+  id: string
   poNumber: string
   supplierId: string
   status: 'draft' | 'sent' | 'partial' | 'received' | 'cancelled'
@@ -209,6 +212,7 @@ export interface StockTransferItem {
 }
 
 export interface StockTransfer {
+  id: string
   transferNumber: string
   fromBranch: string
   toBranch: string
@@ -291,3 +295,77 @@ export interface PaginatedCustomers {
   page: number
   customers: Customer[]
 }
+
+// ─── Till / Shift Management ──────────────────────────────────────────────────
+export interface CashMovement {
+  id: string
+  type: 'cash_in' | 'cash_out'
+  amount: number
+  reason: string
+  shiftId: string
+  userId: string
+  createdAt: string
+  User?: { id: string; username: string }
+}
+
+export interface Shift {
+  id: string
+  shiftNumber: string
+  status: 'open' | 'closed'
+  openedAt: string
+  closedAt?: string | null
+  openingFloat: number
+  cashSalesAmount: number
+  cardSalesAmount: number
+  mpesaSalesAmount: number
+  creditSalesAmount: number
+  otherSalesAmount: number
+  totalSalesCount: number
+  totalRefundsAmount: number
+  paidInAmount: number
+  paidOutAmount: number
+  expectedCash: number
+  actualCash?: number | null
+  cashDifference?: number | null
+  notes?: string | null
+  branchId: string
+  userId: string
+  Branch?: Branch
+  User?: { id: string; username: string; role: string }
+  CashMovements?: CashMovement[]
+}
+
+export interface XReport {
+  reportType?: string
+  shiftId: string
+  shiftNumber: string
+  status?: string
+  openedAt: string
+  openedBy?: string
+  branchName?: string
+  branch?: Branch
+  openingFloat: number
+  salesCount: number
+  cashSalesAmount: number
+  cardSalesAmount: number
+  mpesaSalesAmount: number
+  creditSalesAmount: number
+  otherSalesAmount: number
+  totalSalesAmount: number
+  totalRefundsAmount: number
+  totalDiscountAmount: number
+  totalTaxAmount: number
+  paidInAmount: number
+  paidOutAmount: number
+  expectedCash: number
+  movements?: CashMovement[]
+}
+
+export interface ZReport extends XReport {
+  closedAt?: string
+  cashier?: string
+  actualCash: number
+  cashDifference: number
+  discrepancyStatus: string
+}
+

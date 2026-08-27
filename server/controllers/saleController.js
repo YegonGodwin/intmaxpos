@@ -1,9 +1,31 @@
-const { Sale, SaleItem, Product, User, Customer, StockUnit, Branch, ProductBranchStock, sequelize } = require('../models');
+const { Sale, SaleItem, Product, User, Customer, StockUnit, Branch, ProductBranchStock, Shift, sequelize } = require('../models');
 const { Op } = require('sequelize');
 const { adjustBranchStock } = require('../services/branchStockService');
 
 // @desc    Process a new sale
 exports.createSale = async (req, res) => {
+  const { idempotencyKey } = req.body;
+
+  // 1. Idempotency Check: if request with this key was already processed, return existing sale
+  if (idempotencyKey) {
+    const existingSale = await Sale.findOne({
+      where: {
+        idempotencyKey,
+        ...(req.tenant?.id ? { tenantId: req.tenant.id } : {})
+      },
+      include: [
+        { model: SaleItem, include: [Product] },
+        { model: User, attributes: ['id', 'username'] },
+        { model: Customer, attributes: ['id', 'name'], required: false },
+        { model: Branch, attributes: ['id', 'name'] }
+      ]
+    });
+
+    if (existingSale) {
+      return res.status(200).json(existingSale);
+    }
+  }
+
   const transaction = await sequelize.transaction();
   try {
     const { items, paymentMethod, customerId, amountTendered, notes, branchId, discountType, discountValue, taxRate, taxAmount } = req.body;
@@ -26,6 +48,17 @@ exports.createSale = async (req, res) => {
       throw new Error('No operating branch specified or assigned');
     }
 
+    // Check if user has an active open shift in this branch
+    const activeShift = await Shift.findOne({
+      where: {
+        userId: req.user.id,
+        branchId: activeBranchId,
+        status: 'open',
+        ...(req.tenant?.id ? { tenantId: req.tenant.id } : {})
+      },
+      transaction
+    });
+
     const sale = await Sale.create({
       totalAmount: 0,
       paymentMethod,
@@ -39,22 +72,28 @@ exports.createSale = async (req, res) => {
       taxRate: taxRate || 0,
       taxAmount: taxAmount || 0,
       branchId: activeBranchId,
-      tenantId: req.tenant?.id || null
+      tenantId: req.tenant?.id || null,
+      idempotencyKey: idempotencyKey || null,
+      shiftId: activeShift ? activeShift.id : null
     }, { transaction });
 
     for (const item of items) {
-      const product = await Product.findByPk(item.productId, { transaction });
+      const product = await Product.findByPk(item.productId, { 
+        transaction, 
+        lock: transaction.LOCK.UPDATE 
+      });
       if (!product) throw new Error(`Product ${item.productId} not found`);
 
-      // Verify branch stock
+      // Verify branch stock with pessimistic row lock to prevent race condition overselling
       const branchStockRecord = await ProductBranchStock.findOne({
         where: { productId: item.productId, branchId: activeBranchId },
-        transaction
+        transaction,
+        lock: transaction.LOCK.UPDATE
       });
       const branchStock = branchStockRecord ? branchStockRecord.stockQuantity : 0;
 
       if (branchStock < item.quantity) {
-        throw new Error(`Insufficient stock for ${product.name} in this branch`);
+        throw new Error(`Insufficient stock for ${product.name} in this branch (Available: ${branchStock}, Requested: ${item.quantity})`);
       }
 
       const itemTotalPrice = product.price * item.quantity;
@@ -66,7 +105,8 @@ exports.createSale = async (req, res) => {
         // Specific unit scanned in this branch
         const unit = await StockUnit.findOne({ 
           where: { barcode: item.unitBarcode, status: 'available', branchId: activeBranchId }, 
-          transaction 
+          transaction,
+          lock: transaction.LOCK.UPDATE 
         });
         if (!unit) throw new Error(`Unit ${item.unitBarcode} is no longer available in this branch`);
         
@@ -81,7 +121,8 @@ exports.createSale = async (req, res) => {
             ['createdAt', 'ASC']   // Older stock first if no expiry
           ],
           limit: item.quantity,
-          transaction
+          transaction,
+          lock: transaction.LOCK.UPDATE
         });
 
         for (const unit of units) {

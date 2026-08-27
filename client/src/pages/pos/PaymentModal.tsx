@@ -74,6 +74,11 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
   const [errorMsg, setErrorMsg]     = useState('')
   const [completedSale, setCompletedSale] = useState<Sale | null>(null)
   const [showReceipt, setShowReceipt]     = useState(false)
+  const [idempotencyKey] = useState(() => 
+    typeof crypto !== 'undefined' && crypto.randomUUID 
+      ? crypto.randomUUID() 
+      : `sale-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+  )
 
   // Real M-Pesa STK Push lifecycle: initiate → poll → reconcile → settle
   const mpesa = useMpesaTransaction()
@@ -95,6 +100,7 @@ export default function PaymentModal({ total, cartItems, discountType, discountV
   const activeError  = errorMsg || mpesa.error || ''
 
   const buildSalePayload = (pm: PaymentMethod) => ({
+    idempotencyKey,
     paymentMethod: pm,
     amountTendered: (pm === 'cash' || pm === 'credit') ? cashReceived : total,
     customerId: customerId || null,

@@ -69,7 +69,7 @@ export default function SuppliersPage() {
   }), [suppliers])
 
   const openAdd    = () => { setForm(EMPTY_FORM); setErrors({}); setTarget(null); setModal('add') }
-  const openEdit   = (s: Supplier) => { setForm({ name: s.name, contact: s.contact, email: s.email, phone: s.phone, category: s.category }); setErrors({}); setTarget(s); setModal('edit') }
+  const openEdit   = (s: Supplier) => { setForm({ name: s.name, contact: s.contact, email: s.email || '', phone: s.phone, category: s.category }); setErrors({}); setTarget(s); setModal('edit') }
   const openDelete = (s: Supplier) => { setTarget(s); setModal('delete') }
   const closeModal = () => { setModal(null); setTarget(null) }
 

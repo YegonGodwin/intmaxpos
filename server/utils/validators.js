@@ -58,20 +58,25 @@ const productSchemas = {
 
 const saleSchemas = {
   create: Joi.object({
+    idempotencyKey: Joi.string().trim().max(128).optional().allow(null, ''),
+    branchId: Joi.string().uuid().optional().allow(null, ''),
     paymentMethod: Joi.string().valid('cash', 'card', 'm-pesa', 'credit', 'other').required(),
-    customerId: Joi.string().uuid().optional().allow(null),
-    amountTendered: Joi.number().min(0),
-    notes: Joi.string().allow(''),
+    customerId: Joi.string().uuid().optional().allow(null, ''),
+    amountTendered: Joi.number().min(0).allow(null),
+    notes: Joi.string().allow('', null),
     discountType: Joi.string().valid('percentage', 'fixed').allow(null),
-    discountValue: Joi.number().min(0).max(100).when('discountType', {
+    discountValue: Joi.number().min(0).when('discountType', {
       is: 'percentage',
       then: Joi.number().min(0).max(100),
       otherwise: Joi.number().min(0)
     }).allow(null),
+    taxRate: Joi.number().min(0).max(1).optional().allow(null),
+    taxAmount: Joi.number().min(0).optional().allow(null),
     items: Joi.array().items(
       Joi.object({
         productId: Joi.string().uuid().required(),
-        quantity: Joi.number().integer().positive().required()
+        quantity: Joi.number().integer().positive().required(),
+        unitBarcode: Joi.string().trim().allow('', null)
       })
     ).min(1).required()
   })

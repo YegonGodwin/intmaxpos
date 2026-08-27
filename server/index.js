@@ -22,6 +22,7 @@ const notificationRoutes  = require('./routes/notificationRoutes');
 const tenantRoutes        = require('./routes/tenantRoutes');
 const uploadRoutes        = require('./routes/uploadRoutes');
 const paymentRoutes       = require('./routes/paymentRoutes');
+const shiftRoutes         = require('./routes/shiftRoutes');
 
 const app = express();
 
@@ -76,6 +77,7 @@ app.use('/api/receipts',        receiptRoutes);
 app.use('/api/notifications',   notificationRoutes);
 app.use('/api/upload',          uploadRoutes);
 app.use('/api/payments',        paymentRoutes);
+app.use('/api/shifts',          shiftRoutes);
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/', (req, res) => {
