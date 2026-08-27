@@ -18,14 +18,19 @@ exports.createCategory = async (req, res) => {
     const tenantId = req.tenant?.id || null;
     const { name, description } = req.body;
 
-    const where = { name };
+    if (!name || !name.trim()) {
+      return res.status(400).json({ message: 'Category name is required' });
+    }
+
+    const where = { name: name.trim() };
     if (tenantId) where.tenantId = tenantId;
     const exists = await Category.findOne({ where });
     if (exists) return res.status(400).json({ message: 'Category already exists' });
 
-    const category = await Category.create({ name, description, tenantId });
+    const category = await Category.create({ name: name.trim(), description, tenantId });
     res.status(201).json(category);
   } catch (error) {
+    console.error('[createCategory] error:', error.name, error.message, error.errors);
     res.status(400).json({ message: error.message });
   }
 };
