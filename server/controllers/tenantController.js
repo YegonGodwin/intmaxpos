@@ -1,7 +1,5 @@
 const { Tenant, User, Branch, Sale, Product, sequelize } = require('../models');
 const { Op } = require('sequelize');
-const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
 
 // ─── List all tenants ─────────────────────────────────────────────────────────
 exports.getTenants = async (req, res) => {
@@ -70,13 +68,18 @@ exports.createTenant = async (req, res) => {
       receiptHeader, receiptFooter,
       phone, email, address, taxPin,
       plan, trialEndsAt, notes,
-      // First admin user fields
-      adminUsername, adminEmail, adminPassword
+      // First admin user and the tenant's operational starting point
+      adminUsername, adminEmail, adminPassword,
+      firstBranchName, firstBranchCode
     } = req.body;
 
-    if (!subdomain || !name) {
+    if (!subdomain || !name || !adminUsername || !adminEmail || !adminPassword || !firstBranchName || !firstBranchCode) {
       await transaction.rollback();
-      return res.status(400).json({ message: 'subdomain and name are required' });
+      return res.status(400).json({ message: 'Business, owner account, and first branch details are required' });
+    }
+    if (String(adminPassword).length < 8) {
+      await transaction.rollback();
+      return res.status(400).json({ message: 'The owner password must be at least 8 characters' });
     }
 
     // Check subdomain uniqueness
@@ -103,34 +106,35 @@ exports.createTenant = async (req, res) => {
       address:       address       || null,
       taxPin:        taxPin        || null,
       plan:          plan          || 'trial',
-      trialEndsAt:   trialEndsAt   || null,
+      trialEndsAt:   trialEndsAt   || (plan === 'trial' || !plan ? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) : null),
       notes:         notes         || null,
       isActive:      true
     }, { transaction });
 
-    // Seed first admin user if credentials provided
-    let adminUser = null;
-    if (adminUsername && adminEmail && adminPassword) {
-      const salt  = await bcrypt.genSalt(10);
-      const hashed = await bcrypt.hash(adminPassword, salt);
+    const firstBranch = await Branch.create({
+      name: firstBranchName.trim(),
+      code: firstBranchCode.trim(),
+      status: 'active',
+      tenantId: tenant.id
+    }, { transaction });
 
-      adminUser = await User.create({
-        username: adminUsername.trim(),
-        email:    adminEmail.trim().toLowerCase(),
-        password: adminPassword,   // model hook will hash
-        role:     'admin',
-        tenantId: tenant.id,
-        isActive: true
-      }, { transaction });
-    }
+    // The model hook hashes the password before it is persisted.
+    const adminUser = await User.create({
+      username: adminUsername.trim(),
+      email:    adminEmail.trim().toLowerCase(),
+      password: adminPassword,
+      role:     'admin',
+      tenantId: tenant.id,
+      branchId: firstBranch.id,
+      isActive: true
+    }, { transaction });
 
     await transaction.commit();
 
     res.status(201).json({
       tenant,
-      adminUser: adminUser
-        ? { id: adminUser.id, username: adminUser.username, email: adminUser.email }
-        : null
+      adminUser: { id: adminUser.id, username: adminUser.username, email: adminUser.email },
+      firstBranch: { id: firstBranch.id, name: firstBranch.name, code: firstBranch.code }
     });
   } catch (err) {
     await transaction.rollback();
