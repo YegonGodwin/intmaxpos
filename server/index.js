@@ -6,6 +6,8 @@ require('dotenv').config();
 
 const sequelize = require('./config/database');
 const { tenantMiddleware } = require('./middlewares/tenant');
+const { apiLimiter, authLimiter, sensitiveLimiter } = require('./middlewares/rateLimit');
+const { checkTrialExpiry } = require('./middlewares/planGuard');
 
 const authRoutes          = require('./routes/authRoutes');
 const userRoutes          = require('./routes/userRoutes');
@@ -60,8 +62,23 @@ app.use(express.urlencoded({ extended: true, limit: '50mb', parameterLimit: 1_00
 // Runs on every request; attaches req.tenant (or null for root/superadmin domain)
 app.use(tenantMiddleware);
 
+// ── Rate limiting ─────────────────────────────────────────────────────────────
+// Applied after tenant resolution so the API limiter can key by tenantId + IP.
+// Auth limiter is re-applied narrowly on login routes for brute-force protection.
+app.use('/api/', apiLimiter);
+
+// ── Trial expiry guard ────────────────────────────────────────────────────────
+// Blocks requests from tenants whose trial has lapsed.
+// Runs on all /api/ routes except auth (so the tenant can still log in to see
+// an upgrade prompt) and superadmin routes.
+app.use('/api/', (req, res, next) => {
+  // Skip the guard for auth and superadmin routes
+  if (req.path.startsWith('/auth') || req.path.startsWith('/superadmin')) return next();
+  checkTrialExpiry(req, res, next);
+});
+
 // ── Superadmin routes (no tenant context required) ────────────────────────────
-app.use('/api/superadmin/tenants', tenantRoutes);
+app.use('/api/superadmin/tenants', sensitiveLimiter, tenantRoutes);
 
 // ── Tenant-scoped routes ──────────────────────────────────────────────────────
 app.use('/api/auth',            authRoutes);
@@ -83,10 +100,12 @@ app.use('/api/audit-logs',      auditRoutes);
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/', (req, res) => {
+  const { isCacheAvailable } = require('./utils/cache');
   res.json({
     message: 'IntMax POS API',
     status:  'ok',
-    tenant:  req.tenant ? req.tenant.subdomain : 'root'
+    tenant:  req.tenant ? req.tenant.subdomain : 'root',
+    cache:   isCacheAvailable() ? 'redis:connected' : 'redis:unavailable (no-cache mode)'
   });
 });
 

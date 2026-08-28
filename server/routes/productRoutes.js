@@ -9,10 +9,11 @@ const {
 const { protect, authorize } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
 const { productSchemas } = require('../utils/validators');
+const { checkProductLimit, checkTrialExpiry } = require('../middlewares/planGuard');
 
 router.route('/')
   .get(protect, getProducts)
-  .post(protect, authorize('admin', 'manager'), validate(productSchemas.create), createProduct);
+  .post(protect, authorize('admin', 'manager'), checkTrialExpiry, checkProductLimit, validate(productSchemas.create), createProduct);
 
 router.post('/bulk-delete', protect, authorize('admin'), deleteProductsBulk);
 

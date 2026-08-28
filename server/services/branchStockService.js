@@ -124,7 +124,8 @@ async function adjustBranchStock(productId, branchId, quantityChange, transactio
     lock: transaction ? transaction.LOCK.UPDATE : undefined
   });
 
-  const newQuantity = Math.max(0, stockRecord.stockQuantity + quantityChange);
+  const newQuantity = stockRecord.stockQuantity + quantityChange;
+  if (newQuantity < 0) throw new Error(`Insufficient stock: cannot adjust product ${productId} below zero in this branch`);
   await stockRecord.update({ stockQuantity: newQuantity }, { transaction });
 
   // Sync global count

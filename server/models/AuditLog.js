@@ -47,6 +47,17 @@ const AuditLog = sequelize.define('AuditLog', {
     type: DataTypes.STRING,
     allowNull: true
   }
+}, {
+  indexes: [
+    // Tenant-scoped audit log listing (most frequent query pattern)
+    { fields: ['tenantId', 'createdAt'] },
+    // Per-user activity timeline
+    { fields: ['tenantId', 'userId', 'createdAt'] },
+    // Branch-level audit trail
+    { fields: ['tenantId', 'branchId', 'createdAt'] },
+    // Filter by severity (security reviews)
+    { fields: ['tenantId', 'severity'] }
+  ]
 });
 
 module.exports = AuditLog;

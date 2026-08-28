@@ -18,6 +18,7 @@ const MpesaTransaction    = require('./MpesaTransaction');
 const Shift               = require('./Shift');
 const CashMovement        = require('./CashMovement');
 const AuditLog            = require('./AuditLog');
+const StockMovement       = require('./StockMovement');
 
 // ── Tenant → everything ───────────────────────────────────────────────────────
 Tenant.hasMany(User,          { foreignKey: 'tenantId', onDelete: 'CASCADE' });
@@ -29,6 +30,8 @@ CashMovement.belongsTo(Tenant,{ foreignKey: 'tenantId' });
 
 Tenant.hasMany(AuditLog,      { foreignKey: 'tenantId', onDelete: 'CASCADE' });
 AuditLog.belongsTo(Tenant,    { foreignKey: 'tenantId' });
+Tenant.hasMany(StockMovement, { foreignKey: 'tenantId', onDelete: 'CASCADE' });
+StockMovement.belongsTo(Tenant, { foreignKey: 'tenantId' });
 User.belongsTo(Tenant,        { foreignKey: 'tenantId' });
 
 Tenant.hasMany(Branch,        { foreignKey: 'tenantId', onDelete: 'CASCADE' });
@@ -123,6 +126,12 @@ ProductBranchStock.belongsTo(Branch, { foreignKey: 'branchId' });
 
 Product.hasMany(ProductBranchStock, { foreignKey: 'productId', onDelete: 'CASCADE' });
 ProductBranchStock.belongsTo(Product, { foreignKey: 'productId' });
+Product.hasMany(StockMovement, { foreignKey: 'productId', onDelete: 'CASCADE' });
+StockMovement.belongsTo(Product, { foreignKey: 'productId' });
+Branch.hasMany(StockMovement, { foreignKey: 'branchId', onDelete: 'CASCADE' });
+StockMovement.belongsTo(Branch, { foreignKey: 'branchId' });
+User.hasMany(StockMovement, { foreignKey: 'userId', onDelete: 'SET NULL' });
+StockMovement.belongsTo(User, { foreignKey: 'userId' });
 
 Branch.hasMany(User,      { foreignKey: 'branchId', allowNull: true });
 User.belongsTo(Branch,    { foreignKey: 'branchId', allowNull: true });
@@ -190,5 +199,6 @@ module.exports = {
   Shift,
   CashMovement,
   AuditLog,
+  StockMovement,
   sequelize
 };

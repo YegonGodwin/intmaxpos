@@ -1,5 +1,6 @@
 const { Tenant, User, Branch, Sale, Product, sequelize } = require('../models');
 const { Op } = require('sequelize');
+const { invalidateTenantCache } = require('../utils/tenantCache');
 
 // ─── List all tenants ─────────────────────────────────────────────────────────
 exports.getTenants = async (req, res) => {
@@ -165,6 +166,8 @@ exports.updateTenant = async (req, res) => {
     }
 
     await tenant.update(updates);
+    // Evict from LRU cache so the next request picks up fresh data
+    invalidateTenantCache(tenant.subdomain);
     res.json(tenant);
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -178,6 +181,9 @@ exports.toggleTenantStatus = async (req, res) => {
     if (!tenant) return res.status(404).json({ message: 'Tenant not found' });
 
     await tenant.update({ isActive: !tenant.isActive });
+    // Evict from LRU cache immediately — a deactivated tenant must not
+    // continue to pass the cache check for up to 5 min
+    invalidateTenantCache(tenant.subdomain);
     res.json({ message: `Tenant ${tenant.isActive ? 'activated' : 'deactivated'}`, tenant });
   } catch (err) {
     res.status(500).json({ message: err.message });

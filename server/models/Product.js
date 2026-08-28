@@ -55,8 +55,19 @@ const Product = sequelize.define('Product', {
   }
 }, {
   indexes: [
+    // Uniqueness constraints — per-tenant SKU and barcode
     { unique: true, fields: ['sku',     'tenantId'] },
-    { unique: true, fields: ['barcode', 'tenantId'], where: { barcode: { [require('sequelize').Op.ne]: null } } }
+    { unique: true, fields: ['barcode', 'tenantId'], where: { barcode: { [require('sequelize').Op.ne]: null } } },
+
+    // ── Performance indexes ──────────────────────────────────────────────
+    // Catalog listing: list all active products for a tenant (extremely frequent)
+    { fields: ['tenantId', 'isActive'] },
+    // Category filter on catalog page
+    { fields: ['tenantId', 'categoryId'] },
+    // Barcode scanner lookup (exact match, cross-tenant)
+    { fields: ['barcode'] },
+    // SKU lookup (search / import deduplication)
+    { fields: ['sku'] }
   ]
 });
 

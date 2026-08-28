@@ -74,13 +74,27 @@ const Sale = sequelize.define('Sale', {
   },
   idempotencyKey: {
     type: DataTypes.STRING,
-    allowNull: true,
-    unique: true
+    allowNull: true
   },
   shiftId: {
     type: DataTypes.UUID,
     allowNull: true
   }
+}, {
+  indexes: [
+    // Idempotency — enforced uniqueness per tenant
+    { unique: true, fields: ['tenantId', 'idempotencyKey'] },
+
+    // ── Performance indexes ──────────────────────────────────────────────
+    // Core report queries: tenant + branch + time range (already in place)
+    { fields: ['tenantId', 'branchId', 'createdAt'] },
+    // Status-filtered report queries (e.g. completed sales only)
+    { fields: ['tenantId', 'status', 'createdAt'] },
+    // Per-cashier sales listing
+    { fields: ['tenantId', 'userId', 'createdAt'] },
+    // Shift reconciliation
+    { fields: ['shiftId'] }
+  ]
 });
 
 module.exports = Sale;

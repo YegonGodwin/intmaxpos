@@ -2,10 +2,11 @@ const express  = require('express');
 const router   = express.Router();
 const { login, register, getMe, updateMyPin, getTenantConfig, updateTenantConfig } = require('../controllers/authController');
 const { protect, authorize } = require('../middlewares/auth');
+const { authLimiter } = require('../middlewares/rateLimit');
 
-// Public
-router.post('/login',    login);
-router.post('/register', register);
+// Public — auth limiter applied for brute-force protection
+router.post('/login',    authLimiter, login);
+router.post('/register', authLimiter, register);
 
 // Public — frontend boots this on every page load to get branding/config
 router.get('/tenant-config', getTenantConfig);

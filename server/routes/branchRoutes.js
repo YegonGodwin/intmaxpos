@@ -6,12 +6,14 @@ const {
   unassignUserFromBranch, getBranchStats
 } = require('../controllers/branchController');
 const { protect, authorize } = require('../middlewares/auth');
+const { checkBranchLimit, checkTrialExpiry } = require('../middlewares/planGuard');
 
 router.use(protect);
+router.use(checkTrialExpiry);
 
 router.route('/')
   .get(authorize('admin', 'manager', 'cashier'), getBranches)
-  .post(authorize('admin'), createBranch);
+  .post(authorize('admin'), checkBranchLimit, createBranch);
 
 router.route('/:id')
   .get(authorize('admin', 'manager', 'cashier'), getBranch)

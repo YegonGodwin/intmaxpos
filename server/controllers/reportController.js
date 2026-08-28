@@ -1,96 +1,145 @@
+/**
+ * reportController.js
+ *
+ * All report endpoints use Redis caching (via utils/cache.js) with a 2-minute
+ * TTL. The cache is invalidated whenever a new sale is committed in
+ * saleController.createSale, so reports never serve data more than 2 min stale
+ * even if the invalidation call is missed.
+ *
+ * Cache falls back transparently to direct DB queries when Redis is unavailable.
+ */
+
 const { Sale, SaleItem, Product, Category, sequelize } = require('../models');
 const { Op } = require('sequelize');
+const { getCache, setCache, cacheKey } = require('../utils/cache');
 
-// @desc    Get sales summary (total sales, count) for a date range
+// Default TTL for report cache entries (seconds)
+const REPORT_CACHE_TTL = parseInt(process.env.REPORT_CACHE_TTL || '120', 10);
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/**
+ * Build the base Sale WHERE clause shared across all report endpoints.
+ * Handles tenant scoping and non-admin branch restriction.
+ * Returns null and sends a 403 response if the user is not allowed.
+ */
+function buildSaleWhere(req, res, extra = {}) {
+  const where = { ...extra };
+
+  if (req.tenant?.id) where.tenantId = req.tenant.id;
+
+  if (req.user.role !== 'admin') {
+    if (!req.user.branchId) {
+      res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
+      return null;
+    }
+    where.branchId = req.user.branchId;
+  } else if (req.query.branchId) {
+    where.branchId = req.query.branchId;
+  }
+
+  return where;
+}
+
+// ── Endpoints ─────────────────────────────────────────────────────────────────
+
+// @desc    Sales summary — total revenue, count, discount, items sold, avg order
 exports.getSalesSummary = async (req, res) => {
   try {
     const { startDate, endDate, branchId } = req.query;
-    
-    const where = { status: 'completed' };
+
+    const baseWhere = buildSaleWhere(req, res, { status: 'completed' });
+    if (!baseWhere) return; // 403 already sent
+
     if (startDate && endDate) {
-      where.createdAt = {
-        [Op.between]: [new Date(startDate), new Date(new Date(endDate).setHours(23, 59, 59, 999))]
+      baseWhere.createdAt = {
+        [Op.between]: [
+          new Date(startDate),
+          new Date(new Date(endDate).setHours(23, 59, 59, 999))
+        ]
       };
     }
 
-    if (req.tenant?.id) where.tenantId = req.tenant.id;
+    // Cache key encodes all parameters that affect the result
+    const key = cacheKey(
+      req.tenant?.id || 'root',
+      'reports', 'summary',
+      startDate || 'all', endDate || 'all',
+      req.user.role !== 'admin' ? req.user.branchId : (branchId || 'all')
+    );
 
-    if (req.user.role !== 'admin') {
-      if (!req.user.branchId) {
-        return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
-      }
-      where.branchId = req.user.branchId;
-    } else if (branchId) {
-      where.branchId = branchId;
-    }
+    const cached = await getCache(key);
+    if (cached) return res.json(cached);
 
     const [summary, itemsResult] = await Promise.all([
       Sale.findAll({
-        where,
+        where: baseWhere,
         attributes: [
-          [sequelize.fn('SUM', sequelize.col('totalAmount')), 'totalRevenue'],
-          [sequelize.fn('COUNT', sequelize.col('Sale.id')), 'totalSalesCount'],
-          [sequelize.fn('SUM', sequelize.col('discountAmount')), 'totalDiscount'],
+          [sequelize.fn('SUM', sequelize.col('totalAmount')),   'totalRevenue'],
+          [sequelize.fn('COUNT', sequelize.col('Sale.id')),     'totalSalesCount'],
+          [sequelize.fn('SUM', sequelize.col('discountAmount')),'totalDiscount']
         ],
-        raw: true,
+        raw: true
       }),
       SaleItem.findAll({
         attributes: [[sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'itemsSold']],
-        include: [{ model: Sale, attributes: [], where, required: true }],
-        raw: true,
-      }),
+        include: [{ model: Sale, attributes: [], where: baseWhere, required: true }],
+        raw: true
+      })
     ]);
 
-    const totalRevenue    = Number(summary[0]?.totalRevenue   ?? 0);
+    const totalRevenue    = Number(summary[0]?.totalRevenue    ?? 0);
     const totalSalesCount = Number(summary[0]?.totalSalesCount ?? 0);
-    const totalDiscount   = Number(summary[0]?.totalDiscount  ?? 0);
-    const itemsSold       = Number(itemsResult[0]?.itemsSold  ?? 0);
+    const totalDiscount   = Number(summary[0]?.totalDiscount   ?? 0);
+    const itemsSold       = Number(itemsResult[0]?.itemsSold   ?? 0);
     const avgOrderValue   = totalSalesCount > 0 ? totalRevenue / totalSalesCount : 0;
 
-    res.json({ totalRevenue, totalSalesCount, totalDiscount, itemsSold, avgOrderValue });
+    const result = { totalRevenue, totalSalesCount, totalDiscount, itemsSold, avgOrderValue };
+
+    await setCache(key, result, REPORT_CACHE_TTL);
+    res.json(result);
   } catch (error) {
     console.error('getSalesSummary Error:', error);
     res.status(500).json({ message: error.message });
   }
 };
 
-// @desc    Get top selling products
+// @desc    Top selling products by quantity and revenue
 exports.getTopProducts = async (req, res) => {
   try {
-    const limit = parseInt(req.query.limit) || 5;
-    const { branchId } = req.query;
+    const { limit: qLimit, branchId } = req.query;
+    const limit = parseInt(qLimit) || 5;
 
-    const where = {};
-    if (req.user.role !== 'admin') {
-      if (!req.user.branchId) {
-        return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
-      }
-      where.branchId = req.user.branchId;
-    } else if (branchId) {
-      where.branchId = branchId;
-    }
+    const saleWhere = buildSaleWhere(req, res);
+    if (!saleWhere) return;
+
+    const key = cacheKey(
+      req.tenant?.id || 'root',
+      'reports', 'top-products',
+      limit,
+      req.user.role !== 'admin' ? req.user.branchId : (branchId || 'all')
+    );
+
+    const cached = await getCache(key);
+    if (cached) return res.json(cached);
 
     const topProducts = await SaleItem.findAll({
       attributes: [
         'productId',
-        [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'totalSold'],
+        [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')),   'totalSold'],
         [sequelize.fn('SUM', sequelize.col('SaleItem.totalPrice')), 'totalRevenue']
       ],
       include: [
         { model: Product, attributes: ['name', 'sku'] },
-        { 
-          model: Sale, 
-          attributes: [], 
-          where,
-          required: true 
-        }
+        { model: Sale, attributes: [], where: saleWhere, required: true }
       ],
-      group: ['SaleItem.productId', 'Product.id', 'Product.name', 'Product.sku'],
-      order: [[sequelize.literal('"totalSold"'), 'DESC']],
+      group:    ['SaleItem.productId', 'Product.id', 'Product.name', 'Product.sku'],
+      order:    [[sequelize.literal('"totalSold"'), 'DESC']],
       limit,
       subQuery: false
     });
 
+    await setCache(key, topProducts, REPORT_CACHE_TTL);
     res.json(topProducts);
   } catch (error) {
     console.error('getTopProducts Error:', error);
@@ -98,35 +147,41 @@ exports.getTopProducts = async (req, res) => {
   }
 };
 
-// @desc    Get low stock alerts
+// @desc    Low stock alerts — products at or below their minStockLevel
 exports.getLowStockAlerts = async (req, res) => {
   try {
     const { branchId } = req.query;
 
-    // Non-admins must have a branch assigned
     if (req.user.role !== 'admin' && !req.user.branchId) {
       return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
     }
 
     const activeBranchId = req.user.role !== 'admin' ? req.user.branchId : branchId;
 
+    const key = cacheKey(
+      req.tenant?.id || 'root',
+      'reports', 'low-stock',
+      activeBranchId || 'global'
+    );
+
+    const cached = await getCache(key);
+    if (cached) return res.json(cached);
+
     const { ProductBranchStock, Branch } = require('../models');
 
     const products = await Product.findAll({
       where: {
         isActive: true,
-        // If no specific branch, check global stock level
-        ...( !activeBranchId && {
-          stockQuantity: {
-            [Op.lte]: sequelize.col('minStockLevel')
-          }
+        ...(req.tenant?.id ? { tenantId: req.tenant.id } : {}),
+        ...(!activeBranchId && {
+          stockQuantity: { [Op.lte]: sequelize.col('minStockLevel') }
         })
       },
       include: [
         Category,
-        ...( activeBranchId ? [{
+        ...(activeBranchId ? [{
           model: ProductBranchStock,
-          where: { 
+          where: {
             branchId: activeBranchId,
             stockQuantity: { [Op.lte]: sequelize.col('Product.minStockLevel') }
           },
@@ -135,6 +190,8 @@ exports.getLowStockAlerts = async (req, res) => {
       ]
     });
 
+    // Low-stock TTL is shorter — stock changes frequently
+    await setCache(key, products, 60);
     res.json(products);
   } catch (error) {
     console.error('getLowStockAlerts Error:', error);
@@ -142,100 +199,122 @@ exports.getLowStockAlerts = async (req, res) => {
   }
 };
 
-// @desc    Get revenue breakdown by payment method
+// @desc    Revenue breakdown by payment method
 exports.getPaymentMethodBreakdown = async (req, res) => {
   try {
     const { startDate, endDate, branchId } = req.query;
-    const where = { status: { [Op.in]: ['completed', 'partially_paid'] } };
+
+    const where = buildSaleWhere(req, res, {
+      status: { [Op.in]: ['completed', 'partially_paid'] }
+    });
+    if (!where) return;
 
     if (startDate && endDate) {
       where.createdAt = { [Op.between]: [new Date(startDate), new Date(endDate)] };
     }
-    if (req.user.role !== 'admin') {
-      if (!req.user.branchId) return res.status(403).json({ message: 'Not assigned to any branch.' });
-      where.branchId = req.user.branchId;
-    } else if (branchId) {
-      where.branchId = branchId;
-    }
+
+    const key = cacheKey(
+      req.tenant?.id || 'root',
+      'reports', 'payment-breakdown',
+      startDate || 'all', endDate || 'all',
+      req.user.role !== 'admin' ? req.user.branchId : (branchId || 'all')
+    );
+
+    const cached = await getCache(key);
+    if (cached) return res.json(cached);
 
     const rows = await Sale.findAll({
       where,
       attributes: [
         'paymentMethod',
         [sequelize.fn('COUNT', sequelize.col('id')), 'count'],
-        [sequelize.fn('SUM', sequelize.col('totalAmount')), 'revenue'],
+        [sequelize.fn('SUM',   sequelize.col('totalAmount')), 'revenue']
       ],
       group: ['paymentMethod'],
-      raw: true,
+      raw: true
     });
 
+    await setCache(key, rows, REPORT_CACHE_TTL);
     res.json(rows);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-// @desc    Get revenue breakdown by product category
+// @desc    Revenue breakdown by product category
 exports.getCategoryRevenue = async (req, res) => {
   try {
     const { startDate, endDate, branchId } = req.query;
-    const saleWhere = { status: { [Op.in]: ['completed', 'partially_paid'] } };
+
+    const saleWhere = buildSaleWhere(req, res, {
+      status: { [Op.in]: ['completed', 'partially_paid'] }
+    });
+    if (!saleWhere) return;
 
     if (startDate && endDate) {
       saleWhere.createdAt = { [Op.between]: [new Date(startDate), new Date(endDate)] };
     }
-    if (req.user.role !== 'admin') {
-      if (!req.user.branchId) return res.status(403).json({ message: 'Not assigned to any branch.' });
-      saleWhere.branchId = req.user.branchId;
-    } else if (branchId) {
-      saleWhere.branchId = branchId;
-    }
+
+    const key = cacheKey(
+      req.tenant?.id || 'root',
+      'reports', 'category-revenue',
+      startDate || 'all', endDate || 'all',
+      req.user.role !== 'admin' ? req.user.branchId : (branchId || 'all')
+    );
+
+    const cached = await getCache(key);
+    if (cached) return res.json(cached);
 
     const rows = await SaleItem.findAll({
       attributes: [
         [sequelize.fn('SUM', sequelize.col('SaleItem.totalPrice')), 'revenue'],
-        [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')), 'unitsSold'],
+        [sequelize.fn('SUM', sequelize.col('SaleItem.quantity')),   'unitsSold']
       ],
       include: [
         { model: Sale, attributes: [], where: saleWhere, required: true },
-        { model: Product, attributes: [], include: [{ model: Category, attributes: ['name'] }] },
+        { model: Product, attributes: [], include: [{ model: Category, attributes: ['name'] }] }
       ],
       group: ['Product->Category.id', 'Product->Category.name'],
-      raw: true,
-      nest: true,
+      raw:   true,
+      nest:  true
     });
 
-    res.json(rows.map(r => ({
+    const result = rows.map(r => ({
       category: r['Product.Category.name'] || r.Product?.Category?.name || 'Uncategorized',
-      revenue: r.revenue,
-      unitsSold: r.unitsSold,
-    })));
+      revenue:  r.revenue,
+      unitsSold: r.unitsSold
+    }));
+
+    await setCache(key, result, REPORT_CACHE_TTL);
+    res.json(result);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
+// @desc    Daily sales trend for the last N days
 exports.getSalesTrends = async (req, res) => {
   try {
-    const days = parseInt(req.query.days) || 7;
-    const { branchId } = req.query;
+    const { days: qDays, branchId } = req.query;
+    const days = parseInt(qDays) || 7;
+
     const dateLimit = new Date();
     dateLimit.setDate(dateLimit.getDate() - days);
 
-    const where = {
-      createdAt: {
-        [Op.gte]: dateLimit
-      }
-    };
+    const where = buildSaleWhere(req, res, {
+      createdAt: { [Op.gte]: dateLimit }
+    });
+    if (!where) return;
 
-    if (req.user.role !== 'admin') {
-      if (!req.user.branchId) {
-        return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
-      }
-      where.branchId = req.user.branchId;
-    } else if (branchId) {
-      where.branchId = branchId;
-    }
+    const key = cacheKey(
+      req.tenant?.id || 'root',
+      'reports', 'trends',
+      days,
+      req.user.role !== 'admin' ? req.user.branchId : (branchId || 'all')
+    );
+
+    const cached = await getCache(key);
+    if (cached) return res.json(cached);
 
     const trends = await Sale.findAll({
       where,
@@ -248,6 +327,7 @@ exports.getSalesTrends = async (req, res) => {
       raw: true
     });
 
+    await setCache(key, trends, REPORT_CACHE_TTL);
     res.json(trends);
   } catch (error) {
     console.error('getSalesTrends Error:', error);

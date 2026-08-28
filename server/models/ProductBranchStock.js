@@ -22,10 +22,15 @@ const ProductBranchStock = sequelize.define('ProductBranchStock', {
   }
 }, {
   indexes: [
-    {
-      unique: true,
-      fields: ['productId', 'branchId']
-    }
+    // Uniqueness — one stock record per product per branch
+    { unique: true, fields: ['productId', 'branchId'] },
+
+    // ── Performance indexes ──────────────────────────────────────────────
+    // Branch inventory listing: all stock rows for a given branch
+    { fields: ['branchId'] },
+    // Low-stock alert query: find rows where stockQuantity is low
+    // (used in combination with Product.minStockLevel via a subquery join)
+    { fields: ['branchId', 'stockQuantity'] }
   ]
 });
 
