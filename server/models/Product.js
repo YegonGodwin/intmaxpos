@@ -20,6 +20,12 @@ const Product = sequelize.define('Product', {
     type: DataTypes.STRING
     // unique: true removed — uniqueness enforced per-tenant via index below
   },
+  barcodeType: {
+    type: DataTypes.STRING(32),
+    allowNull: true,
+    validate: { isIn: [['manufacturer_gtin', 'internal']] },
+    comment: 'Manufacturer GTIN/EAN/UPC or an IntMax tenant-internal label'
+  },
   price: {
     type: DataTypes.DECIMAL(10, 2),
     allowNull: false

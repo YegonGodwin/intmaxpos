@@ -1,11 +1,11 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import {
   Search, Plus, Edit2, Trash2, AlertTriangle,
   Archive, Layers, DollarSign, X, Check, Package, Loader2, Barcode, Printer,
-  UploadCloud, ChevronDown, Split
+  UploadCloud, ChevronDown, Split, ScanLine, Sparkles, CircleOff
 } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
-import { code39Svg, generateInternalBarcode, normalizeBarcode, formatBarcodeDisplay } from '@/lib/barcode'
+import { code128Svg, normalizeBarcode, formatBarcodeDisplay } from '@/lib/barcode'
 import type { Product, Category, Branch, StockAllocation } from '@/types'
 import api from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
@@ -44,6 +44,7 @@ const STOCK_STYLE: Record<StockStatus, { badge: string; bar: string; label: stri
 
 const EMPTY_FORM = { name: '', price: '', categoryId: '', stock: '', sku: '', barcode: '', costPrice: '', unit: 'pcs', image: '', branchId: '' }
 type FormState = typeof EMPTY_FORM
+type BarcodeMode = 'manufacturer' | 'internal' | 'none'
 
 export default function ProductsPage() {
   const { activeBranchId, activeBranchName, user } = useAuthStore()
@@ -59,6 +60,8 @@ export default function ProductsPage() {
   const [modal, setModal]             = useState<'add' | 'edit' | 'delete' | null>(null)
   const [target, setTarget]           = useState<Product | null>(null)
   const [form, setForm]               = useState<FormState>(EMPTY_FORM)
+  const [barcodeMode, setBarcodeMode] = useState<BarcodeMode>('manufacturer')
+  const barcodeInputRef                = useRef<HTMLInputElement>(null)
   const [errors, setErrors]           = useState<Partial<FormState>>({})
   const [saving, setSaving]           = useState(false)
   const [uploadingImage, setUploadingImage] = useState(false)
@@ -145,7 +148,7 @@ export default function ProductsPage() {
   }
 
   const openAdd = () => {
-    setForm({ ...EMPTY_FORM, branchId: branchFilter || activeBranchId || '' }); setErrors({}); setTarget(null); resetDistribution(); setModal('add')
+    setForm({ ...EMPTY_FORM, branchId: branchFilter || activeBranchId || '' }); setBarcodeMode('manufacturer'); setErrors({}); setTarget(null); resetDistribution(); setModal('add')
   }
   const openEdit = (p: Product) => {
     setForm({
@@ -160,7 +163,7 @@ export default function ProductsPage() {
       image:      p.image ?? '',
       branchId:   branchFilter || activeBranchId || '',
     })
-    setErrors({}); setTarget(p); resetDistribution(); setModal('edit')
+    setBarcodeMode(p.barcodeType === 'internal' ? 'internal' : p.barcode ? 'manufacturer' : 'none'); setErrors({}); setTarget(p); resetDistribution(); setModal('edit')
   }
   const openDelete = (p: Product) => { setTarget(p); setModal('delete') }
   const closeModal = () => { setModal(null); setTarget(null) }
@@ -222,7 +225,8 @@ export default function ProductsPage() {
     const payload = {
       name:          form.name.trim(),
       sku:           form.sku.trim(),
-      barcode:       normalizeBarcode(form.barcode) || null,
+      barcode:       barcodeMode === 'internal' ? form.barcode.trim().replace(/\s+/g, '').toUpperCase() || null : normalizeBarcode(form.barcode) || null,
+      barcodeType:   barcodeMode === 'none' ? null : barcodeMode === 'internal' ? 'internal' : 'manufacturer_gtin',
       price:         Number(form.price),
       stockQuantity: Number(form.stock),
       costPrice:     form.costPrice ? Number(form.costPrice) : undefined,
@@ -522,9 +526,11 @@ export default function ProductsPage() {
         params: { categoryId: form.categoryId || undefined }
       })
       setField('barcode', formatBarcodeDisplay(data.barcode))
+      setBarcodeMode('internal')
     } catch (err) {
       console.error('Failed to generate next barcode:', err)
-      setField('barcode', generateInternalBarcode(products.map(p => p.barcode)))
+      setErrors(e => ({ ...e, barcode: 'Could not reserve an internal label. Please try again.' }))
+      setBarcodeMode('internal')
     }
   }
 
@@ -535,7 +541,7 @@ export default function ProductsPage() {
     labels: Array<{ name: string; category: string; barcode: string; unit: string; unitNum: number; totalUnits: number }>
   ): string => {
     const labelsHtml = labels.map(l => {
-      const svg = code39Svg(l.barcode)
+      const svg = code128Svg(l.barcode)
       const display = formatBarcodeDisplay(l.barcode)
       return `
         <div class="label">
@@ -637,8 +643,26 @@ export default function ProductsPage() {
 </html>`
   }
 
-  // Print N labels for a single product (one per stock unit, each with its own unique barcode)
+  // Internal product labels repeat the product's code. Unit labels remain a
+  // separate serial-tracking workflow and are generated below when needed.
   const printBarcodesForProduct = async (product: Product, overrideQty?: number) => {
+    if (product.barcodeType === 'internal' && product.barcode) {
+      const count = Math.max(1, overrideQty ?? product.stockQuantity ?? 1)
+      const labels = Array.from({ length: count }, (_, index) => ({
+        name: product.name,
+        category: product.Category?.name ?? '',
+        barcode: product.barcode!,
+        unit: product.unit ?? 'pcs',
+        unitNum: index + 1,
+        totalUnits: count,
+      }))
+      const win = window.open('', 'barcode-print', 'width=700,height=900')
+      if (!win) return
+      win.document.write(buildA4PrintHtml(`${product.name} — ${count} internal label${count !== 1 ? 's' : ''}`, labels))
+      win.document.close()
+      return
+    }
+
     try {
       const { data } = await api.post(`/products/${product.id}/print-barcodes`, {
         branchId: form.branchId || activeBranchId || undefined,
@@ -1137,27 +1161,48 @@ export default function ProductsPage() {
                   <input type="text" placeholder="pcs" value={form.unit} onChange={e => setField('unit', e.target.value)} className={inputCls(false)} />
                 </Field>
               </div>
-              <Field label="Barcode" error={errors.barcode}>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Barcode size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                    <input
-                      type="text"
-                      placeholder="Scan, type, or generate"
-                      value={form.barcode}
-                      onChange={e => setField('barcode', e.target.value)}
-                      className={cn(inputCls(!!errors.barcode), 'pl-9 font-mono')}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={generateBarcode}
-                    className="px-3 py-2.5 rounded-lg border border-gray-200 text-xs font-bold text-[var(--sf-blue)] hover:bg-blue-50 hover:border-blue-100 transition-colors"
-                  >
-                    Generate
-                  </button>
+              <Field label="How will this product be scanned?" error={errors.barcode}>
+                <div className="grid grid-cols-3 gap-2 mb-3">
+                  {[
+                    { mode: 'manufacturer' as const, icon: ScanLine, label: 'Product barcode', detail: 'Scan the code on its packaging' },
+                    { mode: 'internal' as const, icon: Sparkles, label: 'Create label', detail: 'Generate an IntMax code' },
+                    { mode: 'none' as const, icon: CircleOff, label: 'No barcode', detail: 'Use name or SKU at checkout' },
+                  ].map(option => (
+                    <button key={option.mode} type="button" onClick={() => {
+                      setBarcodeMode(option.mode)
+                      if (option.mode === 'none') setField('barcode', '')
+                      if (option.mode === 'manufacturer') window.setTimeout(() => barcodeInputRef.current?.focus(), 0)
+                      if (option.mode === 'internal') generateBarcode()
+                    }} className={cn(
+                      'min-h-[78px] rounded-xl border p-2 text-left transition-colors',
+                      barcodeMode === option.mode ? 'border-[var(--sf-orange)] bg-orange-50 text-[var(--sf-text)] ring-1 ring-[var(--sf-orange)]/20' : 'border-gray-200 bg-white text-gray-500 hover:border-orange-200 hover:bg-orange-50/40'
+                    )}>
+                      <option.icon size={15} className={cn('mb-1.5', barcodeMode === option.mode ? 'text-[var(--sf-orange)]' : 'text-gray-400')} />
+                      <span className="block text-[10px] font-bold leading-tight">{option.label}</span>
+                      <span className="block mt-0.5 text-[8.5px] leading-tight text-gray-400">{option.detail}</span>
+                    </button>
+                  ))}
                 </div>
-                <p className="text-[10px] text-gray-400">Use the manufacturer's barcode when available. Generate one for in-house labels.</p>
+                {barcodeMode !== 'none' && (
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Barcode size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                      <input
+                        ref={barcodeInputRef}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder={barcodeMode === 'manufacturer' ? 'Click here, then scan or type the package barcode' : 'Internal barcode'}
+                        value={form.barcode}
+                        onChange={e => setField('barcode', e.target.value)}
+                        className={cn(inputCls(!!errors.barcode), 'pl-9 font-mono')}
+                      />
+                    </div>
+                    {barcodeMode === 'manufacturer' && <button type="button" onClick={() => barcodeInputRef.current?.focus()} className="px-3 py-2.5 rounded-lg border border-gray-200 text-xs font-bold text-[var(--sf-blue)] hover:bg-blue-50 transition-colors"><ScanLine size={15} /></button>}
+                    {barcodeMode === 'internal' && <button type="button" onClick={generateBarcode} className="px-3 py-2.5 rounded-lg border border-gray-200 text-xs font-bold text-[var(--sf-blue)] hover:bg-blue-50 transition-colors">New</button>}
+                  </div>
+                )}
+                <p className="mt-2 text-[10px] text-gray-400">{barcodeMode === 'manufacturer' ? 'A USB scanner acts like a keyboard: click the field, then scan the barcode printed on the item.' : barcodeMode === 'internal' ? 'Use this for loose goods or your own labels. The generated code can be printed after saving.' : 'You can add a barcode later. Staff will find this product by name or SKU.'}</p>
               </Field>
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Selling Price (Ksh)" error={errors.price}>

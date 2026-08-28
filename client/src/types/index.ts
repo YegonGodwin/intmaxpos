@@ -52,6 +52,7 @@ export interface Product {
   name: string
   sku: string
   barcode?: string
+  barcodeType?: 'manufacturer_gtin' | 'internal' | null
   price: number
   costPrice?: number
   /** Stock in the currently-filtered branch (or global total when unfiltered) */
@@ -426,4 +427,3 @@ export interface ZReport extends XReport {
   cashDifference: number
   discrepancyStatus: string
 }
-

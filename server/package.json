@@ -7,6 +7,7 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "seed": "node seeder.js",
+    "migrate:barcode-type": "node scripts/addBarcodeTypeColumn.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

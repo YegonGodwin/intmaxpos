@@ -1,37 +1,29 @@
-const { Product, Category } = require('../models');
+const { Product, Category, Tenant } = require('../models');
 const { Op } = require('sequelize');
 
 /**
- * Generates a 3-letter prefix from a category name.
- * Fallback to 'GEN' if no category name is provided.
+ * Produces a readable, tenant-owned label namespace. These codes are internal
+ * identifiers, never GS1 GTINs, and must not be used as external retail codes.
  */
-const generateCategoryPrefix = (categoryName) => {
-  if (!categoryName) return 'GEN';
-  const sanitized = categoryName.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-  const prefix = sanitized.slice(0, 3);
-  return prefix.padEnd(3, 'X');
+const generateInternalPrefix = (subdomain) => {
+  const tenantCode = String(subdomain || 'STORE').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8) || 'STORE';
+  return `IMX-${tenantCode}-`;
 };
 
 /**
- * Gets the next sequential barcode for a specific category ID.
+ * Gets the next tenant-specific IntMax internal label, e.g. IMX-ESNA-00001.
  */
-const getNextBarcodeForCategory = async (categoryId) => {
-  let categoryName = null;
-  if (categoryId) {
-    const category = await Category.findByPk(categoryId);
-    if (category) {
-      categoryName = category.name;
-    }
-  }
-
-  const prefix = generateCategoryPrefix(categoryName);
+const getNextBarcodeForCategory = async (_categoryId, tenantId = null) => {
+  const tenant = tenantId ? await Tenant.findByPk(tenantId, { attributes: ['subdomain'] }) : null;
+  const prefix = generateInternalPrefix(tenant?.subdomain);
 
   const products = await Product.findAll({
     where: {
       barcode: {
         [Op.like]: `${prefix}%`
       },
-      isActive: true
+      isActive: true,
+      ...(tenantId ? { tenantId } : {})
     },
     attributes: ['barcode'],
     raw: true
@@ -59,8 +51,8 @@ const getNextBarcodeForCategory = async (categoryId) => {
  * If productIds is provided, only processes those products.
  * If overwrite is false, only generates for products missing barcodes.
  */
-const generateBulkBarcodes = async (productIds = null, overwrite = false) => {
-  const where = { isActive: true };
+const generateBulkBarcodes = async (productIds = null, overwrite = false, tenantId = null) => {
+  const where = { isActive: true, ...(tenantId ? { tenantId } : {}) };
   if (productIds && Array.isArray(productIds)) {
     where.id = { [Op.in]: productIds };
   }
@@ -77,57 +69,36 @@ const generateBulkBarcodes = async (productIds = null, overwrite = false) => {
     return { count: 0, products: [] };
   }
 
-  // Group products by category prefix
-  const groups = {};
-  for (const product of products) {
-    const categoryName = product.Category ? product.Category.name : null;
-    const prefix = generateCategoryPrefix(categoryName);
-    if (!groups[prefix]) {
-      groups[prefix] = [];
-    }
-    groups[prefix].push(product);
-  }
-
+  const tenant = tenantId ? await Tenant.findByPk(tenantId, { attributes: ['subdomain'] }) : null;
+  const prefix = generateInternalPrefix(tenant?.subdomain);
   const updatedProducts = [];
-
-  // For each prefix, find current max serial and generate sequentially
-  for (const prefix of Object.keys(groups)) {
-    const groupProducts = groups[prefix];
     
-    // Find current max serial in DB for this prefix
-    const existing = await Product.findAll({
+  const existing = await Product.findAll({
       where: {
         barcode: {
           [Op.like]: `${prefix}%`
         },
-        isActive: true
+        isActive: true,
+        ...(tenantId ? { tenantId } : {})
       },
       attributes: ['barcode'],
       raw: true
     });
 
-    let maxSerial = 0;
-    const prefixLen = prefix.length;
-    for (const p of existing) {
-      if (!p.barcode) continue;
-      const serialStr = p.barcode.slice(prefixLen);
-      if (/^\d+$/.test(serialStr)) {
-        const serial = parseInt(serialStr, 10);
-        if (serial > maxSerial) {
-          maxSerial = serial;
-        }
-      }
-    }
+  let maxSerial = 0;
+  const prefixLen = prefix.length;
+  for (const p of existing) {
+    if (!p.barcode) continue;
+    const serialStr = p.barcode.slice(prefixLen);
+    if (/^\d+$/.test(serialStr)) maxSerial = Math.max(maxSerial, parseInt(serialStr, 10));
+  }
 
-    // Assign barcodes sequentially to avoid conflicts within this batch
-    let currentSerial = maxSerial;
-    for (const product of groupProducts) {
-      currentSerial += 1;
-      const newBarcode = `${prefix}${String(currentSerial).padStart(5, '0')}`;
-      
-      await product.update({ barcode: newBarcode });
-      updatedProducts.push(product);
-    }
+  let currentSerial = maxSerial;
+  for (const product of products) {
+    currentSerial += 1;
+    const newBarcode = `${prefix}${String(currentSerial).padStart(5, '0')}`;
+    await product.update({ barcode: newBarcode, barcodeType: 'internal' });
+    updatedProducts.push(product);
   }
 
   return {
@@ -206,7 +177,7 @@ const generateUnitBarcode = async (productId, count = 1, t) => {
 };
 
 module.exports = {
-  generateCategoryPrefix,
+  generateInternalPrefix,
   namePrefix,
   getNextBarcodeForCategory,
   generateBulkBarcodes,

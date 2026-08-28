@@ -12,26 +12,30 @@ const {
   isCloudinaryConfigured
 } = require('../services/cloudinaryService');
 
-const normalizeBarcode = (barcode) => {
+const normalizeBarcode = (barcode, barcodeType = null) => {
   if (barcode === undefined) return undefined;
   if (barcode === null) return null;
 
-  const normalized = String(barcode).trim().replace(/[\s-]+/g, '');
+  const normalized = barcodeType === 'internal'
+    ? String(barcode).trim().replace(/\s+/g, '').toUpperCase()
+    : String(barcode).trim().replace(/[\s-]+/g, '');
   return normalized || null;
 };
 
 const normalizeProductPayload = (body) => {
   const payload = { ...body };
   if (Object.prototype.hasOwnProperty.call(payload, 'barcode')) {
-    payload.barcode = normalizeBarcode(payload.barcode);
+    payload.barcode = normalizeBarcode(payload.barcode, payload.barcodeType);
+    if (!payload.barcode) payload.barcodeType = null;
+    if (payload.barcode && !payload.barcodeType) payload.barcodeType = 'manufacturer_gtin';
   }
   return payload;
 };
 
-const findBarcodeOwner = async (barcode, excludeId) => {
+const findBarcodeOwner = async (barcode, excludeId, tenantId = null) => {
   if (!barcode) return null;
 
-  const where = { barcode };
+  const where = { barcode, ...(tenantId ? { tenantId } : {}) };
   if (excludeId) where.id = { [Op.ne]: excludeId };
 
   return Product.findOne({ where });
@@ -284,7 +288,7 @@ exports.createProduct = async (req, res) => {
       return res.status(403).json({ message: 'You are not assigned to any branch. Contact an administrator.' });
     }
 
-    const barcodeOwner = await findBarcodeOwner(payload.barcode);
+    const barcodeOwner = await findBarcodeOwner(payload.barcode, undefined, req.tenant?.id || null);
     if (barcodeOwner) {
       return res.status(400).json({ message: 'A product with this barcode already exists' });
     }
@@ -348,7 +352,7 @@ exports.updateProduct = async (req, res) => {
 
     const payload = normalizeProductPayload(req.body);
 
-    const barcodeOwner = await findBarcodeOwner(payload.barcode, product.id);
+    const barcodeOwner = await findBarcodeOwner(payload.barcode, product.id, req.tenant?.id || null);
     if (barcodeOwner) {
       return res.status(400).json({ message: 'A product with this barcode already exists' });
     }
@@ -447,12 +451,12 @@ exports.deleteProductsBulk = async (req, res) => {
   }
 };
 
-// @desc    Get next sequential barcode for category
+// @desc    Preview the next tenant-namespaced IntMax internal product label
 exports.getNextBarcode = async (req, res) => {
   try {
     const { categoryId } = req.query;
     const barcodeService = require('../services/barcodeService');
-    const barcode = await barcodeService.getNextBarcodeForCategory(categoryId);
+    const barcode = await barcodeService.getNextBarcodeForCategory(categoryId, req.tenant?.id || null);
     res.json({ barcode });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -464,7 +468,7 @@ exports.generateBulkBarcodes = async (req, res) => {
   try {
     const { productIds, overwrite } = req.body;
     const barcodeService = require('../services/barcodeService');
-    const result = await barcodeService.generateBulkBarcodes(productIds, overwrite);
+    const result = await barcodeService.generateBulkBarcodes(productIds, overwrite, req.tenant?.id || null);
     res.json({ 
       message: `Successfully generated barcodes for ${result.count} products`, 
       count: result.count 
